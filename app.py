@@ -999,14 +999,30 @@ hr { border-color: var(--line); }
     .footer-icon { width: 1.2rem; height: 1.2rem; }
 }
 .st-key-account_header {
-    position: sticky;
+    position: fixed;
     top: 0;
+    left: 0;
+    right: 0;
     z-index: 1000001;
+    box-sizing: border-box;
+    width: 100%;
     background: rgba(248, 250, 255, .98);
-    margin-bottom: .5rem;
     padding: .25rem 0 .65rem;
     border-bottom: 1px solid var(--line);
     box-shadow: 0 4px 12px rgba(20, 33, 61, .06);
+}
+.st-key-account_header > [data-testid="stLayoutWrapper"] {
+    max-width: 1380px;
+    margin: 0 auto;
+    padding-left: clamp(1.5rem, 2.2vw, 2.4rem);
+    padding-right: clamp(1rem, 1.8vw, 2rem);
+    box-sizing: border-box;
+}
+.st-key-account_header [data-testid="stColumn"]:last-child > [data-testid="stVerticalBlock"] {
+    align-items: flex-end;
+}
+.account-header-spacer {
+    height: 3.6rem;
 }
 .st-key-account_header h3 {
     margin: .25rem 0;
@@ -1073,6 +1089,11 @@ with account_header:
                 ):
                     st.session_state.pop(key, None)
                 st.rerun()
+
+st.markdown(
+    '<div class="account-header-spacer" aria-hidden="true"></div>',
+    unsafe_allow_html=True,
+)
 
 if authenticated_user is not None:
     auth_notice = st.session_state.pop("auth_notice", None)
