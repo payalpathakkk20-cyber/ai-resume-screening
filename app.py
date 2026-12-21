@@ -1000,13 +1000,24 @@ hr { border-color: var(--line); }
 }
 .st-key-account_header {
     margin-bottom: .5rem;
-    padding-bottom: .4rem;
+    padding: .25rem 0 .65rem;
     border-bottom: 1px solid var(--line);
 }
 .st-key-account_header h3 {
     margin: .25rem 0;
     font-size: 1.15rem !important;
     letter-spacing: -.02em;
+}
+.st-key-account_header [data-testid="stButton"] {
+    display: flex;
+    justify-content: flex-end;
+}
+@media (max-width: 700px) {
+    .st-key-account_header [data-testid="stButton"] > button {
+        min-width: 0;
+        padding: .45rem .55rem;
+        font-size: .8rem;
+    }
 }
 </style>
 """, unsafe_allow_html=True)
@@ -1017,36 +1028,62 @@ authenticated_user = st.session_state.get("authenticated_user")
 account_header = st.container(key="account_header")
 with account_header:
     if authenticated_user is None:
-        brand_column, login_column, signup_column = st.columns([3, 1.5, 1.5])
+        brand_column, actions_column = st.columns(
+            [5, 3],
+            vertical_alignment="center",
+        )
         with brand_column:
             st.markdown("### ASVORA | Resume Intelligence")
-        with login_column:
-            if st.button("Log in", key="open_login_dialog"):
-                render_auth_dialog()
-        with signup_column:
-            if st.button(
-                "Sign up",
-                key="open_signup_dialog",
-                type="primary",
-            ):
-                render_auth_dialog()
-    else:
-        brand_column, user_column, signout_column = st.columns([3, 2, 1.2])
-        with brand_column:
-            st.markdown("### ASVORA | Resume Intelligence")
-        with user_column:
-            st.caption(f"Signed in as **{authenticated_user['full_name']}**")
-        with signout_column:
-            if st.button("Sign out", key="sign_out_button"):
-                for key in (
-                    "authenticated_user",
-                    "auth_notice",
-                    "screening_result_cache",
-                    "recruiter_decisions",
-                    "resume_uploads",
+        with actions_column:
+            login_column, signup_column = st.columns(
+                2,
+                vertical_alignment="center",
+            )
+            with login_column:
+                if st.button(
+                    "Log in",
+                    key="open_login_dialog",
+                    type="primary",
+                    width="content",
                 ):
-                    st.session_state.pop(key, None)
-                st.rerun()
+                    render_auth_dialog()
+            with signup_column:
+                if st.button(
+                    "Sign up",
+                    key="open_signup_dialog",
+                    type="primary",
+                    width="content",
+                ):
+                    render_auth_dialog()
+    else:
+        brand_column, actions_column = st.columns(
+            [5, 3],
+            vertical_alignment="center",
+        )
+        with brand_column:
+            st.markdown("### ASVORA | Resume Intelligence")
+        with actions_column:
+            user_column, signout_column = st.columns(
+                [1.5, 1],
+                vertical_alignment="center",
+            )
+            with user_column:
+                st.caption(f"Signed in as **{authenticated_user['full_name']}**")
+            with signout_column:
+                if st.button(
+                    "Sign out",
+                    key="sign_out_button",
+                    width="content",
+                ):
+                    for key in (
+                        "authenticated_user",
+                        "auth_notice",
+                        "screening_result_cache",
+                        "recruiter_decisions",
+                        "resume_uploads",
+                    ):
+                        st.session_state.pop(key, None)
+                    st.rerun()
 
 if authenticated_user is not None:
     auth_notice = st.session_state.pop("auth_notice", None)
