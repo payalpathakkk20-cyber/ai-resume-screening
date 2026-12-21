@@ -1529,9 +1529,15 @@ if uploaded_files:
         )
         st.subheader(" Candidate profile")
 
+        profile_candidates = filtered["file_name"].tolist()
+        profile_selection_key = "candidate_profile_file"
+        if st.session_state.get(profile_selection_key) not in profile_candidates:
+            st.session_state[profile_selection_key] = profile_candidates[0]
+
         selected_file = st.selectbox(
             "Select a resume",
-            df["file_name"].tolist()
+            profile_candidates,
+            key=profile_selection_key,
         )
 
         person = next(
