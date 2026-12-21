@@ -12,6 +12,83 @@ from modules.resume_parser import (
 )
 from modules.scoring import matches_job_description, score_candidate
 from category_classifier import classify_resume
+from auth_store import (
+    authenticate_user,
+    create_account,
+    initialize_user_store,
+)
+
+
+def render_auth_page():
+    st.title("Welcome to ASVORA")
+    st.caption("Sign in or create an account to access resume screening.")
+
+    _, auth_column, _ = st.columns([1, 1.2, 1])
+    with auth_column.container(border=True):
+        sign_in_tab, create_account_tab = st.tabs(
+            ["Sign in", "Create account"]
+        )
+
+        with sign_in_tab:
+            with st.form("sign_in_form"):
+                email = st.text_input("Email address", key="sign_in_email")
+                password = st.text_input(
+                    "Password",
+                    type="password",
+                    key="sign_in_password",
+                )
+                submitted = st.form_submit_button(
+                    "Sign in",
+                    type="primary",
+                    width="stretch",
+                )
+
+            if submitted:
+                user = authenticate_user(email, password)
+                if user is None:
+                    st.error("The email or password is incorrect.")
+                else:
+                    st.session_state["authenticated_user"] = user
+                    st.rerun()
+
+        with create_account_tab:
+            with st.form("create_account_form"):
+                full_name = st.text_input("Full name", max_chars=100)
+                email = st.text_input(
+                    "Email address",
+                    max_chars=254,
+                    key="create_account_email",
+                )
+                password = st.text_input(
+                    "Password (at least 8 characters)",
+                    type="password",
+                    key="create_account_password",
+                )
+                confirm_password = st.text_input(
+                    "Confirm password",
+                    type="password",
+                    key="confirm_account_password",
+                )
+                submitted = st.form_submit_button(
+                    "Create account",
+                    type="primary",
+                    width="stretch",
+                )
+
+            if submitted:
+                if password != confirm_password:
+                    st.error("The passwords do not match.")
+                else:
+                    try:
+                        user = create_account(email, full_name, password)
+                    except ValueError as error:
+                        st.error(str(error))
+                    else:
+                        st.session_state["authenticated_user"] = user
+                        st.session_state["auth_notice"] = (
+                            "Your account is ready. You are signed in."
+                        )
+                        st.rerun()
 
 
 # --------------------------------
@@ -925,6 +1002,29 @@ hr { border-color: var(--line); }
 </style>
 """, unsafe_allow_html=True)
 
+initialize_user_store()
+authenticated_user = st.session_state.get("authenticated_user")
+if authenticated_user is None:
+    render_auth_page()
+    st.stop()
+
+with st.sidebar:
+    st.caption(f"Signed in as {authenticated_user['full_name']}")
+    if st.button("Sign out", key="sign_out_button"):
+        for key in (
+            "authenticated_user",
+            "auth_notice",
+            "screening_result_cache",
+            "recruiter_decisions",
+            "resume_uploads",
+        ):
+            st.session_state.pop(key, None)
+        st.rerun()
+
+auth_notice = st.session_state.pop("auth_notice", None)
+if auth_notice:
+    st.success(auth_notice)
+
 with st.container(key="section_navigation"):
     nav_logo = base64.b64encode(
         Path(__file__).with_name("asvora-nav.png").read_bytes()
@@ -983,7 +1083,8 @@ st.caption("Add PDF or DOCX resumes to extract candidate details and compare rol
 uploaded_files = st.file_uploader(
     "Choose PDF or DOCX resumes",
     type=["pdf", "docx"],
-    accept_multiple_files=True
+    accept_multiple_files=True,
+    key="resume_uploads",
 )
 
 if not uploaded_files:

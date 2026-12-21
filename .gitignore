@@ -2,4 +2,5 @@
 __pycache__/
 *.pyc
 .streamlit/secrets.toml
+.streamlit/users.db
 uploaded_resumes/
