@@ -1,5 +1,6 @@
 
 import base64
+import hashlib
 from pathlib import Path
 
 import streamlit as st
@@ -95,6 +96,159 @@ def style_blue_table(dataframe):
             "color": "#ffffff",
             "border-color": "#001741"
         }
+    )
+
+
+@st.fragment
+def render_recruiter_review(df):
+    st.markdown(
+        '<div id="recruiter-review-export" class="section-anchor"></div>',
+        unsafe_allow_html=True
+    )
+    st.subheader("  Recruiter review & export")
+
+    st.caption(
+        "Shortlist decisions should be made by a human reviewer "
+        "after checking the original resume."
+    )
+    st.caption(
+        "Choose a candidate and decision below, then save to update "
+        "the table and CSV."
+    )
+
+    review_df = df[
+        [
+            "file_name",
+            "name",
+            "email",
+            "city",
+            "experience_months",
+            "primary_category",
+            "match_score"
+        ]
+    ].copy()
+
+    review_df["experience_months"] = (
+        review_df["experience_months"].apply(format_experience)
+    )
+
+    review_df.rename(
+        columns={
+            "city": "Place",
+            "experience_months": "Experience"
+        },
+        inplace=True
+    )
+
+    candidate_key_counts = {}
+    candidate_keys = []
+    for values in review_df[
+        ["file_name", "email", "name"]
+    ].itertuples(index=False, name=None):
+        base_key = tuple(
+            "" if pd.isna(value) else str(value)
+            for value in values
+        )
+        occurrence = candidate_key_counts.get(base_key, 0)
+        candidate_key_counts[base_key] = occurrence + 1
+        candidate_keys.append((*base_key, occurrence))
+
+    candidate_labels = {
+        key: (
+            f"{key[2] or 'Unnamed candidate'} - {key[0]}"
+            + (f" ({key[3] + 1})" if key[3] else "")
+        )
+        for key in candidate_keys
+    }
+
+    if "recruiter_decisions" not in st.session_state:
+        st.session_state["recruiter_decisions"] = {}
+    decisions = st.session_state["recruiter_decisions"]
+    review_df["decision"] = [
+        decisions.get(key, "Needs review")
+        for key in candidate_keys
+    ]
+
+    candidate_column, decision_column, save_column = st.columns(
+        [2, 1.2, 1],
+        vertical_alignment="bottom"
+    )
+    selected_candidate = candidate_column.selectbox(
+        "Candidate to update",
+        candidate_keys,
+        format_func=lambda key: candidate_labels[key],
+        key="recruiter_review_candidate"
+    )
+    decision_options = [
+        "Needs review",
+        "Shortlist",
+        "Hold",
+        "Reject"
+    ]
+    current_decision = decisions.get(
+        selected_candidate,
+        "Needs review"
+    )
+    decision_widget_key = (
+        f"recruiter_review_decision_{selected_candidate!r}"
+    )
+    selected_decision = decision_column.selectbox(
+        "Recruiter decision",
+        decision_options,
+        index=decision_options.index(current_decision),
+        key=decision_widget_key
+    )
+    if save_column.button(
+        "Save decision",
+        type="primary",
+        width="content"
+    ):
+        updated_decisions = dict(decisions)
+        updated_decisions[selected_candidate] = selected_decision
+        st.session_state["recruiter_decisions"] = updated_decisions
+        selected_position = candidate_keys.index(selected_candidate)
+        review_df.iloc[
+            selected_position,
+            review_df.columns.get_loc("decision")
+        ] = selected_decision
+
+    review_display = review_df.copy()
+    review_display["match_score"] = review_display["match_score"].map(
+        lambda score: f"{score:.1f}%"
+    )
+
+    st.dataframe(
+        style_blue_table(
+            review_display.rename(
+                columns={
+                    "decision": "Recruiter decision",
+                    "match_score": "Match score"
+                }
+            )
+        ),
+        width="stretch",
+        hide_index=True
+    )
+
+    csv = review_df.to_csv(
+        index=False
+    ).encode("utf-8")
+
+    st.download_button(
+        "⬇️ Download screening results (CSV)",
+        csv,
+        "candidate_screening_results.csv",
+        "text/csv"
+    )
+
+    shortlisted_names = review_df.loc[
+        review_df["decision"] == "Shortlist",
+        "file_name"
+    ].tolist()
+
+    st.metric(
+        "Recruiter-shortlisted candidates",
+        len(shortlisted_names)
     )
 
 
@@ -266,24 +420,21 @@ h1 {
 h2 { font-size: 1.5rem !important; font-weight: 700 !important; }
 h3 { font-size: 1.12rem !important; font-weight: 700 !important; }
 
+.screening-banner-frame {
+    display: block;
+    width: 100%;
+    max-width: 1380px;
+    margin: 0 auto .75rem;
+    overflow: hidden;
+    border-radius: 14px;
+    box-shadow: 0 12px 32px rgba(20, 33, 61, .07);
+}
 .screening-banner {
     display: block;
-    position: relative;
-    left: 50%;
-    width: min(calc(100vw - 2rem), 1380px);
+    width: 100%;
     height: auto;
-    max-width: none;
-    margin-bottom: .35rem;
-    border-radius: 20px;
-    box-shadow: 0 12px 32px rgba(20, 33, 61, .07);
+    clip-path: inset(1.5% .6% round 12px);
     opacity: .96;
-    transform: translateX(-50%) scaleY(.9);
-    transform-origin: center;
-}
-@media (min-width: 701px) {
-    body:has([data-testid="stSidebar"][data-collapsed="false"]) .screening-banner {
-        width: min(calc(100vw - 300px - 10rem), 1220px);
-    }
 }
 .onboarding-card {
     min-height: 165px;
@@ -353,6 +504,39 @@ h3 { font-size: 1.12rem !important; font-weight: 700 !important; }
 .stButton > button, .stDownloadButton > button {
     border-radius: 10px;
     font-weight: 700;
+}
+[data-testid="stButton"] > button[data-testid="stBaseButton-primary"],
+[data-testid="stButton"] > button[kind="primary"] {
+    width: fit-content;
+    min-width: 9rem;
+    min-height: 2.5rem;
+    background: linear-gradient(135deg, var(--navy), #274b9f) !important;
+    border: 1px solid var(--navy) !important;
+    box-shadow: 0 6px 16px rgba(20, 33, 61, .3) !important;
+    color: #ffffff !important;
+    -webkit-text-fill-color: #ffffff !important;
+    font-weight: 750;
+    transition: transform .18s ease, box-shadow .18s ease,
+        background .18s ease;
+}
+[data-testid="stButton"] > button[data-testid="stBaseButton-primary"] *,
+[data-testid="stButton"] > button[kind="primary"] * {
+    color: #ffffff !important;
+    -webkit-text-fill-color: #ffffff !important;
+}
+[data-testid="stButton"] > button[data-testid="stBaseButton-primary"]:hover,
+[data-testid="stButton"] > button[kind="primary"]:hover {
+    background: linear-gradient(135deg, var(--blue), #2148b3) !important;
+    border-color: var(--blue) !important;
+    box-shadow: 0 9px 20px rgba(53, 89, 199, .38) !important;
+    color: #ffffff !important;
+    -webkit-text-fill-color: #ffffff !important;
+    transform: translateY(-1px);
+}
+[data-testid="stButton"] > button[data-testid="stBaseButton-primary"]:focus-visible,
+[data-testid="stButton"] > button[kind="primary"]:focus-visible {
+    outline: 3px solid rgba(53, 89, 199, .35);
+    outline-offset: 2px;
 }
 [data-testid="stHeader"] {
     background: rgba(248, 250, 255, .92);
@@ -691,9 +875,6 @@ h3 { font-size: 1.12rem !important; font-weight: 700 !important; }
 hr { border-color: var(--line); }
 
 @media (max-width: 700px) {
-    .screening-banner {
-        width: calc(100vw - 1rem);
-    }
     .section-nav-shell {
         width: calc(100% - 1rem);
         gap: .6rem;
@@ -768,7 +949,9 @@ with st.container(key="section_navigation"):
     """, unsafe_allow_html=True)
 
 st.markdown(f"""
-<img class="screening-banner" src="data:image/png;base64,{screening_banner}" alt="ASVORA resume screening banner">
+<div class="screening-banner-frame">
+    <img class="screening-banner" src="data:image/png;base64,{screening_banner}" alt="ASVORA resume screening banner">
+</div>
 """, unsafe_allow_html=True)
 
 
@@ -803,6 +986,9 @@ uploaded_files = st.file_uploader(
     accept_multiple_files=True
 )
 
+if not uploaded_files:
+    st.session_state.pop("screening_result_cache", None)
+
 
 # --------------------------------
 # Resume processing
@@ -810,74 +996,95 @@ uploaded_files = st.file_uploader(
 
 if uploaded_files:
 
-    results = []
-    errors = []
-
-    progress = st.progress(
-        0,
-        text="Reading resumes..."
-    )
-
-    for index, uploaded in enumerate(uploaded_files):
-
-        try:
-
-            # 1. Extract resume information
-            candidate = parse_resume(uploaded)
-
-            candidate["file_name"] = uploaded.name
-
-            # 2. Get extracted resume text
-            resume_text = candidate.get("resume_text", "")
-
-            # 3. Identify primary IT category
-            category_result = classify_resume(resume_text)
-
-            # 4. Save classification results
-            candidate["primary_category"] = (
-                category_result["primary_category"]
-            )
-
-            candidate["secondary_categories"] = (
-                category_result["secondary_categories"]
-            )
-
-            candidate["category_matched_skills"] = (
-                category_result["matched_skills"]
-            )
-            candidate["category_skills"] = (
-                category_result["category_skills"]
-            )
-            candidate["category_missing_skills"] = (
-                category_result["category_missing_skills"]
-            )
-
-            # 5. Calculate candidate matching score
-            candidate.update(
-                score_candidate(
-                    candidate,
-                    required_skills=required_skills,
-                    job_description=role_text,
-                    minimum_experience=minimum_experience
-                )
-            )
-
-            # 6. Store candidate result
-            results.append(candidate)
-
-        except Exception as exc:
-
-            errors.append(
-                f"{uploaded.name}: {exc}"
-            )
-
-        progress.progress(
-            (index + 1) / len(uploaded_files),
-            text=f"Processed {index + 1}/{len(uploaded_files)}"
+    file_keys = [
+        (
+            uploaded.name,
+            hashlib.sha256(uploaded.getvalue()).digest(),
+            role_text,
+            tuple(required_skills),
+            minimum_experience
         )
+        for uploaded in uploaded_files
+    ]
+    screening_cache = st.session_state.get(
+        "screening_result_cache",
+        {}
+    )
+    active_file_keys = set(file_keys)
+    screening_cache = {
+        key: value
+        for key, value in screening_cache.items()
+        if key in active_file_keys
+    }
+    files_to_process = [
+        (uploaded, key)
+        for uploaded, key in zip(uploaded_files, file_keys)
+        if key not in screening_cache
+    ]
 
-    progress.empty()
+    if files_to_process:
+        progress = st.progress(0, text="Reading resumes...")
 
+        for index, (uploaded, file_key) in enumerate(files_to_process):
+            try:
+                candidate = parse_resume(uploaded)
+                candidate["file_name"] = uploaded.name
+
+                resume_text = candidate.get("resume_text", "")
+                category_result = classify_resume(resume_text)
+
+                candidate["primary_category"] = (
+                    category_result["primary_category"]
+                )
+                candidate["secondary_categories"] = (
+                    category_result["secondary_categories"]
+                )
+                candidate["category_matched_skills"] = (
+                    category_result["matched_skills"]
+                )
+                candidate["category_skills"] = (
+                    category_result["category_skills"]
+                )
+                candidate["category_missing_skills"] = (
+                    category_result["category_missing_skills"]
+                )
+
+                candidate.update(
+                    score_candidate(
+                        candidate,
+                        required_skills=required_skills,
+                        job_description=role_text,
+                        minimum_experience=minimum_experience
+                    )
+                )
+                screening_cache[file_key] = {
+                    "candidate": candidate,
+                    "error": None
+                }
+            except Exception as exc:
+                screening_cache[file_key] = {
+                    "candidate": None,
+                    "error": f"{uploaded.name}: {exc}"
+                }
+
+            progress.progress(
+                (index + 1) / len(files_to_process),
+                text=f"Processed {index + 1}/{len(files_to_process)}"
+            )
+
+        progress.empty()
+
+    st.session_state["screening_result_cache"] = screening_cache
+    results = [
+        screening_cache[key]["candidate"]
+        for key in file_keys
+        if screening_cache[key]["candidate"] is not None
+    ]
+    errors = [
+        screening_cache[key]["error"]
+        for key in file_keys
+        if screening_cache[key]["error"] is not None
+    ]
     if errors:
 
         st.warning(
@@ -1043,6 +1250,13 @@ if uploaded_files:
                 )
             ]
 
+        if filtered.empty:
+            st.info(
+                "No resumes match the selected filters. "
+                "Try changing or clearing one or more filters."
+            )
+            st.stop()
+
         # --------------------------------
         # 3. Candidate table
         # --------------------------------
@@ -1085,6 +1299,9 @@ if uploaded_files:
         display["academic_scores"] = display[
             "academic_scores"
         ].apply(format_academic_scores)
+        display["match_score"] = display["match_score"].map(
+            lambda score: f"{score:.1f}%"
+        )
 
         display["category_matched_skills"] = display.apply(
             lambda row: ", ".join(row["category_matched_skills"]) or "None detected"
@@ -1106,7 +1323,8 @@ if uploaded_files:
                 "experience_months": "Experience",
                 "academic_scores": "Academic score",
                 "category_matched_skills": "Category matched skills",
-                "category_missing_skills": "Category missing skills"
+                "category_missing_skills": "Category missing skills",
+                "match_score": "Match score"
             },
             inplace=True
         )
@@ -1306,138 +1524,7 @@ if uploaded_files:
         # 6. Recruiter review and export
         # --------------------------------
 
-        st.markdown(
-            '<div id="recruiter-review-export" class="section-anchor"></div>',
-            unsafe_allow_html=True
-        )
-        st.subheader("  Recruiter review & export")
-
-        st.caption(
-            "Shortlist decisions should be made by a human reviewer "
-            "after checking the original resume."
-        )
-        st.caption(
-            "Choose a candidate and decision below, then save to update "
-            "the table and CSV."
-        )
-
-        review_df = df[
-            [
-                "file_name",
-                "name",
-                "email",
-                "city",
-                "experience_months",
-                "primary_category",
-                "match_score"
-            ]
-        ].copy()
-
-        review_df["experience_months"] = (
-            review_df["experience_months"].apply(format_experience)
-        )
-
-        review_df.rename(
-            columns={
-                "city": "Place",
-                "experience_months": "Experience"
-            },
-            inplace=True
-        )
-
-        candidate_key_counts = {}
-        candidate_keys = []
-        for values in review_df[
-            ["file_name", "email", "name"]
-        ].itertuples(index=False, name=None):
-            base_key = tuple(
-                "" if pd.isna(value) else str(value)
-                for value in values
-            )
-            occurrence = candidate_key_counts.get(base_key, 0)
-            candidate_key_counts[base_key] = occurrence + 1
-            candidate_keys.append((*base_key, occurrence))
-
-        candidate_labels = {
-            key: (
-                f"{key[2] or 'Unnamed candidate'} - {key[0]}"
-                + (f" ({key[3] + 1})" if key[3] else "")
-            )
-            for key in candidate_keys
-        }
-
-        if "recruiter_decisions" not in st.session_state:
-            st.session_state["recruiter_decisions"] = {}
-        decisions = st.session_state["recruiter_decisions"]
-        review_df["decision"] = [
-            decisions.get(key, "Needs review")
-            for key in candidate_keys
-        ]
-
-        candidate_column, decision_column, save_column = st.columns(
-            [2, 1, 0.8]
-        )
-        selected_candidate = candidate_column.selectbox(
-            "Candidate to update",
-            candidate_keys,
-            format_func=lambda key: candidate_labels[key],
-            key="recruiter_review_candidate"
-        )
-        decision_options = [
-            "Needs review",
-            "Shortlist",
-            "Hold",
-            "Reject"
-        ]
-        current_decision = decisions.get(
-            selected_candidate,
-            "Needs review"
-        )
-        decision_widget_key = (
-            f"recruiter_review_decision_{selected_candidate!r}"
-        )
-        selected_decision = decision_column.selectbox(
-            "Recruiter decision",
-            decision_options,
-            index=decision_options.index(current_decision),
-            key=decision_widget_key
-        )
-        if save_column.button("Save decision", type="primary"):
-            updated_decisions = dict(decisions)
-            updated_decisions[selected_candidate] = selected_decision
-            st.session_state["recruiter_decisions"] = updated_decisions
-            st.rerun()
-
-        st.dataframe(
-            style_blue_table(
-                review_df.rename(
-                    columns={"decision": "Recruiter decision"}
-                )
-            ),
-            width="stretch",
-            hide_index=True
-        )
-
-        csv = review_df.to_csv(
-            index=False
-        ).encode("utf-8")
-
-        st.download_button(
-            "⬇️ Download screening results (CSV)",
-            csv,
-            "candidate_screening_results.csv",
-            "text/csv"
-        )
-
-        shortlisted_names = review_df.loc[
-            review_df["decision"] == "Shortlist",
-            "file_name"
-        ].tolist()
-
-        st.metric(
-            "Recruiter-shortlisted candidates",
-            len(shortlisted_names)
-        )
+        render_recruiter_review(df)
 
 # --------------------------------
 # No resumes uploaded
@@ -1534,4 +1621,3 @@ st.markdown(f"""
 </footer>
 <p class="footer-credit">© ASVORA IT Institute &amp; Professional Training. All rights reserved.</p>
 """, unsafe_allow_html=True)
-# GitHub deployment test
