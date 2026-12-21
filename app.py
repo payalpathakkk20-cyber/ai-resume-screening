@@ -584,7 +584,9 @@ h3 { font-size: 1.12rem !important; font-weight: 700 !important; }
     font-weight: 700;
 }
 :is([data-testid="stButton"], [data-testid="stFormSubmitButton"]) > button[data-testid="stBaseButton-primary"],
-:is([data-testid="stButton"], [data-testid="stFormSubmitButton"]) > button[kind="primary"] {
+:is([data-testid="stButton"], [data-testid="stFormSubmitButton"]) > button[data-testid="stBaseButton-primaryFormSubmit"],
+:is([data-testid="stButton"], [data-testid="stFormSubmitButton"]) > button[kind="primary"],
+:is([data-testid="stButton"], [data-testid="stFormSubmitButton"]) > button[kind="primaryFormSubmit"] {
     width: fit-content;
     min-width: 9rem;
     min-height: 2.5rem;
@@ -598,12 +600,16 @@ h3 { font-size: 1.12rem !important; font-weight: 700 !important; }
         background .18s ease;
 }
 :is([data-testid="stButton"], [data-testid="stFormSubmitButton"]) > button[data-testid="stBaseButton-primary"] *,
-:is([data-testid="stButton"], [data-testid="stFormSubmitButton"]) > button[kind="primary"] * {
+:is([data-testid="stButton"], [data-testid="stFormSubmitButton"]) > button[data-testid="stBaseButton-primaryFormSubmit"] *,
+:is([data-testid="stButton"], [data-testid="stFormSubmitButton"]) > button[kind="primary"] *,
+:is([data-testid="stButton"], [data-testid="stFormSubmitButton"]) > button[kind="primaryFormSubmit"] * {
     color: #ffffff !important;
     -webkit-text-fill-color: #ffffff !important;
 }
 :is([data-testid="stButton"], [data-testid="stFormSubmitButton"]) > button[data-testid="stBaseButton-primary"]:hover,
-:is([data-testid="stButton"], [data-testid="stFormSubmitButton"]) > button[kind="primary"]:hover {
+:is([data-testid="stButton"], [data-testid="stFormSubmitButton"]) > button[data-testid="stBaseButton-primaryFormSubmit"]:hover,
+:is([data-testid="stButton"], [data-testid="stFormSubmitButton"]) > button[kind="primary"]:hover,
+:is([data-testid="stButton"], [data-testid="stFormSubmitButton"]) > button[kind="primaryFormSubmit"]:hover {
     background: linear-gradient(135deg, var(--blue), #2148b3) !important;
     border-color: var(--blue) !important;
     box-shadow: 0 9px 20px rgba(53, 89, 199, .38) !important;
@@ -612,7 +618,9 @@ h3 { font-size: 1.12rem !important; font-weight: 700 !important; }
     transform: translateY(-1px);
 }
 :is([data-testid="stButton"], [data-testid="stFormSubmitButton"]) > button[data-testid="stBaseButton-primary"]:focus-visible,
-:is([data-testid="stButton"], [data-testid="stFormSubmitButton"]) > button[kind="primary"]:focus-visible {
+:is([data-testid="stButton"], [data-testid="stFormSubmitButton"]) > button[data-testid="stBaseButton-primaryFormSubmit"]:focus-visible,
+:is([data-testid="stButton"], [data-testid="stFormSubmitButton"]) > button[kind="primary"]:focus-visible,
+:is([data-testid="stButton"], [data-testid="stFormSubmitButton"]) > button[kind="primaryFormSubmit"]:focus-visible {
     outline: 3px solid rgba(53, 89, 199, .35);
     outline-offset: 2px;
 }
