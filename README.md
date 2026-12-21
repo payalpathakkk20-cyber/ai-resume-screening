@@ -29,17 +29,20 @@ python -m streamlit run app.py
 ```
 Streamlit will print a local URL, usually http://localhost:8501. Open it in your browser.
 
-The first page lets you create an account or sign in. New accounts are saved in
-`.streamlit/users.db` on the machine running the app; passwords are stored as
-salted PBKDF2 hashes. Creating an account signs you in immediately. Use the
-sidebar's **Sign out** button to return to the sign-in page.
+The resume dashboard is the main page. Use **Log in** or **Sign up** in the top
+header to open the account dialog; resume uploads are available after signing
+in. Creating an account signs you in immediately. Accounts are saved in
+`.streamlit/users.db` on the machine running the app, and passwords are stored
+as salted PBKDF2 hashes. Use **Sign out** in the top header to end the session.
 
 This built-in account store is intended for a local, single-machine app. For a
 public or multi-user deployment, use a managed identity provider and secure
 production database instead.
 
 ## 5. Test
-Upload a few text-based PDF/DOCX resumes. In the sidebar, enter the role description and required skills. Check each candidate's extracted fields and the raw extracted text before trusting the score.
+After signing in, upload a few text-based PDF/DOCX resumes. Check each
+candidate's extracted fields and the raw extracted text before trusting the
+score.
 
 ## Important limitations
 - Name, phone, education and experience extraction use simple heuristics and can be wrong.

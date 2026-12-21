@@ -19,76 +19,73 @@ from auth_store import (
 )
 
 
-def render_auth_page():
-    st.title("Welcome to ASVORA")
-    st.caption("Sign in or create an account to access resume screening.")
+@st.dialog("Welcome to ASVORA")
+def render_auth_dialog():
+    st.caption("Sign in or create an account to upload resumes and get started.")
+    sign_in_tab, create_account_tab = st.tabs(
+        ["Sign in", "Create account"]
+    )
 
-    _, auth_column, _ = st.columns([1, 1.2, 1])
-    with auth_column.container(border=True):
-        sign_in_tab, create_account_tab = st.tabs(
-            ["Sign in", "Create account"]
-        )
+    with sign_in_tab:
+        with st.form("sign_in_form"):
+            email = st.text_input("Email address", key="sign_in_email")
+            password = st.text_input(
+                "Password",
+                type="password",
+                key="sign_in_password",
+            )
+            submitted = st.form_submit_button(
+                "Sign in",
+                type="primary",
+                width="stretch",
+            )
 
-        with sign_in_tab:
-            with st.form("sign_in_form"):
-                email = st.text_input("Email address", key="sign_in_email")
-                password = st.text_input(
-                    "Password",
-                    type="password",
-                    key="sign_in_password",
-                )
-                submitted = st.form_submit_button(
-                    "Sign in",
-                    type="primary",
-                    width="stretch",
-                )
+        if submitted:
+            user = authenticate_user(email, password)
+            if user is None:
+                st.error("The email or password is incorrect.")
+            else:
+                st.session_state["authenticated_user"] = user
+                st.rerun()
 
-            if submitted:
-                user = authenticate_user(email, password)
-                if user is None:
-                    st.error("The email or password is incorrect.")
+    with create_account_tab:
+        with st.form("create_account_form"):
+            full_name = st.text_input("Full name", max_chars=100)
+            email = st.text_input(
+                "Email address",
+                max_chars=254,
+                key="create_account_email",
+            )
+            password = st.text_input(
+                "Password (at least 8 characters)",
+                type="password",
+                key="create_account_password",
+            )
+            confirm_password = st.text_input(
+                "Confirm password",
+                type="password",
+                key="confirm_account_password",
+            )
+            submitted = st.form_submit_button(
+                "Create account",
+                type="primary",
+                width="stretch",
+            )
+
+        if submitted:
+            if password != confirm_password:
+                st.error("The passwords do not match.")
+            else:
+                try:
+                    user = create_account(email, full_name, password)
+                except ValueError as error:
+                    st.error(str(error))
                 else:
                     st.session_state["authenticated_user"] = user
+                    st.session_state["auth_notice"] = (
+                        "Your account is ready. You are signed in."
+                    )
                     st.rerun()
-
-        with create_account_tab:
-            with st.form("create_account_form"):
-                full_name = st.text_input("Full name", max_chars=100)
-                email = st.text_input(
-                    "Email address",
-                    max_chars=254,
-                    key="create_account_email",
-                )
-                password = st.text_input(
-                    "Password (at least 8 characters)",
-                    type="password",
-                    key="create_account_password",
-                )
-                confirm_password = st.text_input(
-                    "Confirm password",
-                    type="password",
-                    key="confirm_account_password",
-                )
-                submitted = st.form_submit_button(
-                    "Create account",
-                    type="primary",
-                    width="stretch",
-                )
-
-            if submitted:
-                if password != confirm_password:
-                    st.error("The passwords do not match.")
-                else:
-                    try:
-                        user = create_account(email, full_name, password)
-                    except ValueError as error:
-                        st.error(str(error))
-                    else:
-                        st.session_state["authenticated_user"] = user
-                        st.session_state["auth_notice"] = (
-                            "Your account is ready. You are signed in."
-                        )
-                        st.rerun()
 
 
 # --------------------------------
@@ -621,7 +618,7 @@ h3 { font-size: 1.12rem !important; font-weight: 700 !important; }
 }
 .section-nav-shell {
     position: fixed;
-    top: 4.5rem;
+    top: 7rem;
     left: 50%;
     z-index: 1000000;
     box-sizing: border-box;
@@ -955,6 +952,7 @@ hr { border-color: var(--line); }
     .section-nav-shell {
         width: calc(100% - 1rem);
         gap: .6rem;
+        top: 6rem;
     }
     .section-nav {
         flex-wrap: nowrap;
@@ -981,6 +979,7 @@ hr { border-color: var(--line); }
         font-size: .74rem;
     }
     .section-anchor { scroll-margin-top: 8rem; }
+    .section-nav-spacer { height: 9rem; }
     .block-container { padding-bottom: 6.5rem; }
     .site-footer {
         align-items: center;
@@ -999,31 +998,60 @@ hr { border-color: var(--line); }
     .footer-links a { padding: 0; }
     .footer-icon { width: 1.2rem; height: 1.2rem; }
 }
+.st-key-account_header {
+    margin-bottom: .5rem;
+    padding-bottom: .4rem;
+    border-bottom: 1px solid var(--line);
+}
+.st-key-account_header h3 {
+    margin: .25rem 0;
+    font-size: 1.15rem !important;
+    letter-spacing: -.02em;
+}
 </style>
 """, unsafe_allow_html=True)
 
 initialize_user_store()
 authenticated_user = st.session_state.get("authenticated_user")
-if authenticated_user is None:
-    render_auth_page()
-    st.stop()
 
-with st.sidebar:
-    st.caption(f"Signed in as {authenticated_user['full_name']}")
-    if st.button("Sign out", key="sign_out_button"):
-        for key in (
-            "authenticated_user",
-            "auth_notice",
-            "screening_result_cache",
-            "recruiter_decisions",
-            "resume_uploads",
-        ):
-            st.session_state.pop(key, None)
-        st.rerun()
+account_header = st.container(key="account_header")
+with account_header:
+    if authenticated_user is None:
+        brand_column, login_column, signup_column = st.columns([3, 1.5, 1.5])
+        with brand_column:
+            st.markdown("### ASVORA | Resume Intelligence")
+        with login_column:
+            if st.button("Log in", key="open_login_dialog"):
+                render_auth_dialog()
+        with signup_column:
+            if st.button(
+                "Sign up",
+                key="open_signup_dialog",
+                type="primary",
+            ):
+                render_auth_dialog()
+    else:
+        brand_column, user_column, signout_column = st.columns([3, 2, 1.2])
+        with brand_column:
+            st.markdown("### ASVORA | Resume Intelligence")
+        with user_column:
+            st.caption(f"Signed in as **{authenticated_user['full_name']}**")
+        with signout_column:
+            if st.button("Sign out", key="sign_out_button"):
+                for key in (
+                    "authenticated_user",
+                    "auth_notice",
+                    "screening_result_cache",
+                    "recruiter_decisions",
+                    "resume_uploads",
+                ):
+                    st.session_state.pop(key, None)
+                st.rerun()
 
-auth_notice = st.session_state.pop("auth_notice", None)
-if auth_notice:
-    st.success(auth_notice)
+if authenticated_user is not None:
+    auth_notice = st.session_state.pop("auth_notice", None)
+    if auth_notice:
+        st.success(auth_notice)
 
 with st.container(key="section_navigation"):
     nav_logo = base64.b64encode(
@@ -1078,14 +1106,23 @@ st.markdown(
     unsafe_allow_html=True
 )
 st.subheader(" Build your candidate pipeline")
-st.caption("Add PDF or DOCX resumes to extract candidate details and compare role fit.")
-
-uploaded_files = st.file_uploader(
-    "Choose PDF or DOCX resumes",
-    type=["pdf", "docx"],
-    accept_multiple_files=True,
-    key="resume_uploads",
-)
+if authenticated_user is None:
+    st.caption("Create an account or sign in to upload resumes and compare role fit.")
+    uploaded_files = None
+    if st.button(
+        "Sign in or create an account",
+        key="pipeline_auth_button",
+        type="primary",
+    ):
+        render_auth_dialog()
+else:
+    st.caption("Add PDF or DOCX resumes to extract candidate details and compare role fit.")
+    uploaded_files = st.file_uploader(
+        "Choose PDF or DOCX resumes",
+        type=["pdf", "docx"],
+        accept_multiple_files=True,
+        key="resume_uploads",
+    )
 
 if not uploaded_files:
     st.session_state.pop("screening_result_cache", None)
@@ -1633,7 +1670,10 @@ if uploaded_files:
 
 else:
 
-    st.info("Your workspace is ready. Set the role details in the sidebar, then add resumes above to start screening.", icon="✨")
+    if authenticated_user is None:
+        st.info("Your workspace is ready. Sign in or create an account to upload resumes and start screening.", icon="✨")
+    else:
+        st.info("Your workspace is ready. Add resumes above to start screening.", icon="✨")
 
     step1, step2, step3 = st.columns(3)
     with step1:
