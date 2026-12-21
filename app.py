@@ -156,20 +156,32 @@ def style_blue_table(dataframe):
         {
             "selector": "thead th",
             "props": [
-                ("background-color", "#64748b"),
+                ("background-color", "#14213d"),
                 ("color", "#ffffff"),
-                ("border-color", "#0038c3"),
+                ("border-color", "#1e3a8a"),
                 ("font-weight", "700")
             ]
         }
     ]
 
-    return dataframe.style.set_table_styles(styles).set_properties(
-        **{
-            "background-color": "#0038c3",
-            "color": "#ffffff",
-            "border-color": "#001741"
-        }
+    def style_row(row):
+        if row.name % 2 == 0:
+            cell_style = (
+                "background-color: #1e3a8a; "
+                "color: #ffffff; border-color: #cbd7ea"
+            )
+        else:
+            cell_style = (
+                "background-color: #eaf2ff; "
+                "color: #1e293b; border-color: #cbd7ea"
+            )
+        return [cell_style] * len(row)
+
+    return (
+        dataframe.reset_index(drop=True)
+        .style
+        .apply(style_row, axis=1)
+        .set_table_styles(styles)
     )
 
 
@@ -1056,21 +1068,27 @@ with account_header:
         with brand_column:
             st.markdown("### ASVORA | Resume Intelligence")
         with action_column:
-            st.caption(f"Signed in as **{authenticated_user['full_name']}**")
-            if st.button(
-                "Sign out",
-                key="sign_out_button",
-                width="content",
-            ):
-                for key in (
-                    "authenticated_user",
-                    "auth_notice",
-                    "screening_result_cache",
-                    "recruiter_decisions",
-                    "resume_uploads",
+            user_column, signout_column = st.columns(
+                [1.5, 1],
+                vertical_alignment="center",
+            )
+            with user_column:
+                st.caption(f"Signed in as **{authenticated_user['full_name']}**")
+            with signout_column:
+                if st.button(
+                    "Sign out",
+                    key="sign_out_button",
+                    width="content",
                 ):
-                    st.session_state.pop(key, None)
-                st.rerun()
+                    for key in (
+                        "authenticated_user",
+                        "auth_notice",
+                        "screening_result_cache",
+                        "recruiter_decisions",
+                        "resume_uploads",
+                    ):
+                        st.session_state.pop(key, None)
+                    st.rerun()
 
 st.markdown(
     '<div class="account-header-spacer" aria-hidden="true"></div>',
