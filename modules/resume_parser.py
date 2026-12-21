@@ -1,0 +1,648 @@
+import re
+from io import BytesIO
+import fitz
+from docx import Document
+
+# This is a starter vocabulary. Expand it for the roles your application supports.
+SKILL_VOCABULARY = [
+    "python", "sql", "mysql", "postgresql", "excel", "power bi", "tableau",
+    "statistics", "data analysis", "data visualization", "machine learning",
+    "deep learning", "pandas", "numpy", "scikit-learn", "tensorflow", "pytorch",
+    "nlp", "aws", "azure", "communication", "project management", "java",
+    "c++", "html", "css", "javascript", "git", "docker"
+]
+
+INDIAN_CITIES = {
+    city.strip().casefold(): city.strip()
+    for city in """
+        Agra|Ahmedabad|Aizawl|Ajmer|Akola|Aligarh|Allahabad|Ambala|Amravati|
+        Amritsar|Anand|Asansol|Aurangabad|Ayodhya|Bareilly|Bathinda|Belgaum|
+        Bengaluru|Bhilai|Bhopal|Bhubaneswar|Bikaner|Bilaspur|Bokaro|
+        Chandigarh|Chennai|Coimbatore|Cuttack|Dehradun|Delhi|New Delhi|
+        Dhanbad|Dhule|Dibrugarh|Durgapur|Erode|Faridabad|Firozabad|
+        Gandhinagar|Gaya|Ghaziabad|Gorakhpur|Greater Noida|Guntur|Gurgaon|
+        Gurugram|Gwalior|Haridwar|Hisar|Hubli|Hyderabad|Imphal|Indore|
+        Jabalpur|Jaipur|Jalandhar|Jalgaon|Jalna|Jammu|Jamnagar|Jamshedpur|
+        Jhansi|Jodhpur|Kakinada|Kalyan|Kanpur|Kochi|Kolhapur|Kolkata|
+        Kollam|Kota|Kozhikode|Kurnool|Lucknow|Ludhiana|Madurai|Mangalore|
+        Mandsaur|Mathura|Meerut|Moradabad|Mumbai|Mysore|Mysuru|Nagpur|
+        Nanded|Nashik|Navi Mumbai|Nellore|Noida|Panaji|Panipat|Panvel|
+        Patiala|Patna|Pimpri-Chinchwad|Pimpri Chinchwad|Pondicherry|
+        Puducherry|Pune|Raipur|Rajkot|Ranchi|Rourkela|Saharanpur|Salem|
+        Sambalpur|Sangli|Satara|Satna|Shillong|Shimla|Siliguri|Solapur|
+        Srinagar|Surat|Thane|Thiruvananthapuram|Thrissur|Tiruchirappalli|
+        Tirunelveli|Udaipur|Ujjain|Vadodara|Varanasi|Vijayawada|
+        Visakhapatnam|Warangal|Wardha|Yavatmal|Pandharpur|Mohali|Moga|
+        Muktsar|Pathankot|Hoshiarpur|Batala|Mansa|Rohtak|Karnal|
+        Kurukshetra|Sonipat|Chhatrapati Sambhajinagar|
+        Chhatrapati Sambhaji Nagar|Ahmednagar|Ahilyanagar|Osmanabad|
+        Dharashiv|Beed|Parbhani|Latur|Nandurbar|Chandrapur|Bhandara|
+        Gondia|Washim|Hingoli|Gadchiroli|Baramati|Sangamner|Shirdi|Miraj|
+        Ichalkaranji|Ulhasnagar|Vasai-Virar|Mira-Bhayandar|Kharagpur|
+        Haldia|Berhampur|Jharsuguda|Bhadrak|Puri|Balasore|Jorhat|Silchar|
+        Tezpur|Tinsukia|Sagar|Rewa|Ratlam|Dewas|Neemuch|Chhindwara|Khandwa|
+        Burhanpur|Betul|Mhow|Shivpuri|Morena|Sehore|
+        Sahibzada Ajit Singh Nagar
+    """.split("|")
+    if city.strip()
+}
+INDIAN_CITY_PATTERN = re.compile(
+    r"(?<![A-Za-z])(?:"
+    + "|".join(
+        re.escape(city)
+        for city in sorted(INDIAN_CITIES.values(), key=len, reverse=True)
+    )
+    + r")(?![A-Za-z])",
+    re.IGNORECASE
+)
+
+def extract_text(uploaded_file):
+    raw = uploaded_file.getvalue()
+    name = uploaded_file.name.lower()
+
+    if name.endswith(".pdf"):
+        doc = fitz.open(stream=raw, filetype="pdf")
+        return "\n".join(page.get_text("text") for page in doc)
+
+    if name.endswith(".docx"):
+        document = Document(BytesIO(raw))
+        chunks = [p.text for p in document.paragraphs if p.text.strip()]
+        for table in document.tables:
+            for row in table.rows:
+                chunks.append(" | ".join(cell.text for cell in row.cells))
+        return "\n".join(chunks)
+
+    raise ValueError("Unsupported file type. Upload PDF or DOCX.")
+
+def extract_email(text):
+    match = re.search(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", text)
+    return match.group(0) if match else ""
+
+def extract_phone(text):
+    # Heuristic for common phone formats; verify against the source resume.
+    matches = re.findall(r"(?:\+?\d[\d\s().-]{8,}\d)", text)
+    for value in matches:
+        digits = re.sub(r"\D", "", value)
+        if 10 <= len(digits) <= 13:
+            return value.strip()
+    return ""
+
+
+def extract_city(text):
+    lines = text.splitlines()
+    header_lines = lines[:60]
+    city_label = re.compile(
+        r"^\s*(?:current\s+)?city\s*[:\-]\s*(?P<value>.*?)\s*$",
+        re.IGNORECASE
+    )
+    current_location_label = re.compile(
+        r"^\s*current\s+location\s*[:\-]\s*(?P<value>.*?)\s*$",
+        re.IGNORECASE
+    )
+    location_label = re.compile(
+        r"^\s*location\s*[:\-]\s*(?P<value>.*?)\s*$",
+        re.IGNORECASE
+    )
+    address_label = re.compile(
+        r"^\s*(?:(?:permanent|residential|present|current|mailing)\s+)?"
+        r"(?:address|residence)\s*[:\-]\s*(?P<value>.*?)\s*$",
+        re.IGNORECASE
+    )
+    states_and_uts = (
+        "Andaman and Nicobar Islands", "Andhra Pradesh", "Arunachal Pradesh",
+        "Dadra and Nagar Haveli and Daman and Diu", "Himachal Pradesh",
+        "Jammu and Kashmir", "Madhya Pradesh", "Uttar Pradesh",
+        "West Bengal", "Tamil Nadu", "Chhattisgarh", "Uttarakhand",
+        "Maharashtra", "Karnataka", "Telangana", "Rajasthan", "Gujarat",
+        "Haryana", "Jharkhand", "Meghalaya", "Mizoram", "Nagaland",
+        "Manipur", "Tripura", "Sikkim", "Punjab", "Kerala", "Bihar",
+        "Odisha", "Assam", "Goa", "Chandigarh", "Delhi", "Ladakh",
+        "Lakshadweep", "Puducherry"
+    )
+    state_abbreviations = (
+        "AN", "AP", "AR", "AS", "BR", "CH", "CG", "DD", "DL", "DN",
+        "GA", "GJ", "HR", "HP", "JK", "JH", "KA", "KL", "LD", "MP",
+        "MH", "MN", "ML", "MZ", "NL", "OD", "PB", "PY", "RJ", "SK",
+        "TN", "TS", "TR", "UP", "UK", "WB"
+    )
+    state_names = sorted(
+        states_and_uts + state_abbreviations,
+        key=len,
+        reverse=True
+    )
+    state_name_values = {name.casefold() for name in state_names}
+    state_pattern = re.compile(
+        r"(?<![A-Za-z])(?:" + "|".join(re.escape(state) for state in state_names)
+        + r")(?![A-Za-z])",
+        re.IGNORECASE
+    )
+    postal_code_pattern = re.compile(r"\b[1-9]\d{5}\b")
+    non_city_values = {
+        "remote", "hybrid", "on-site", "onsite", "india", "work from home"
+    }
+    non_city_words = {
+        "ai", "ml", "track", "record", "resume", "profile", "career",
+        "objective", "summary", "education", "experience", "skill",
+        "skills", "project", "projects", "engineer", "engineering",
+        "developer", "analyst", "scientist", "consultant", "manager",
+        "intern", "internship", "company", "employment", "work"
+    }
+
+    def clean_city(value):
+        city = re.sub(r"\b(?:city|location|address|residence)\s*[:\-]\s*", "", value, flags=re.IGNORECASE)
+        city = re.sub(r"\b\d{5,6}\b.*$", "", city).strip(" \t,.;:-")
+        city = re.sub(r"^(?:near|at|dist\.?|district)\s+", "", city, flags=re.IGNORECASE)
+        words = set(re.findall(r"[a-z]+", city.casefold()))
+        if (
+            not city
+            or city.casefold() in non_city_values
+            or city.casefold() in state_name_values
+            or re.search(r"[/\\@]", city)
+            or len(city) > 60
+            or len(words) > 4
+            or words & non_city_words
+            or extract_skills(city)
+        ):
+            return ""
+        return INDIAN_CITIES.get(city.casefold(), "")
+
+    def city_mentioned_in(value):
+        match = INDIAN_CITY_PATTERN.search(value)
+        if match:
+            return INDIAN_CITIES.get(match.group(0).casefold(), "")
+        return ""
+
+    def city_before_state(value):
+        for state_match in state_pattern.finditer(value):
+            preceding = value[:state_match.start()]
+            if not re.search(r"[,|;]", preceding):
+                continue
+            parts = [
+                part.strip(" \t,.;:-")
+                for part in re.split(r"[,|;]", preceding)
+                if part.strip(" \t,.;:-")
+            ]
+            if parts:
+                return clean_city(parts[-1])
+        return ""
+
+    def address_city(value):
+        city = city_before_state(value)
+        if city:
+            return city
+        city = city_mentioned_in(value)
+        if city:
+            return city
+
+        without_postal_code = postal_code_pattern.sub("", value).strip(" \t,.;:-")
+        parts = [
+            part.strip(" \t,.;:-")
+            for part in re.split(r"[,|;]", without_postal_code)
+            if part.strip(" \t,.;:-")
+        ]
+        if not parts:
+            return ""
+        candidate = parts[-1]
+        candidate = re.sub(r"^(?:flat|house|h\.?\s*no\.?|plot)\s*[\w/-]*\s*", "", candidate, flags=re.IGNORECASE)
+        candidate = re.sub(r"\b(?:road|rd|street|st|lane|nagar|colony)\b.*$", "", candidate, flags=re.IGNORECASE).strip()
+        return clean_city(candidate)
+
+    def labeled_value(lines, index, match):
+        value = match.group("value").strip()
+        if value:
+            return value
+        following_lines = [
+            line.strip()
+            for line in lines[index + 1:index + 4]
+            if line.strip()
+        ]
+        return ", ".join(following_lines)
+
+    for pattern in (city_label, current_location_label):
+        for index, line in enumerate(lines):
+            match = pattern.match(line)
+            if match:
+                value = labeled_value(lines, index, match)
+                city = city_before_state(value) or clean_city(
+                    re.split(r"[,|;]", value, maxsplit=1)[0]
+                ) or city_mentioned_in(value)
+                if city:
+                    return city
+
+    for index, line in enumerate(header_lines):
+        match = location_label.match(line)
+        if match:
+            value = labeled_value(header_lines, index, match)
+            city = city_before_state(value) or clean_city(
+                re.split(r"[,|;]", value, maxsplit=1)[0]
+            ) or city_mentioned_in(value)
+            if city:
+                return city
+
+    labeled_addresses = []
+    address_chunks = []
+    for index, line in enumerate(lines):
+        match = address_label.match(line)
+        if match:
+            labeled_addresses.append(labeled_value(lines, index, match))
+        elif state_pattern.search(line) or postal_code_pattern.search(line):
+            address_chunks.append(line)
+
+    for chunk in labeled_addresses + address_chunks:
+        city = address_city(chunk)
+        if city:
+            return city
+
+    return ""
+
+
+def extract_name(text):
+    # Simple first-lines heuristic; may need human correction.
+    for line in [x.strip() for x in text.splitlines() if x.strip()][:8]:
+        clean = re.sub(r"[^A-Za-z .'-]", "", line).strip()
+        words = clean.split()
+        if 2 <= len(words) <= 4 and not any(
+            term in clean.lower() for term in ["resume", "curriculum vitae", "profile", "email"]
+        ):
+            return clean
+    return ""
+
+def extract_skills(text):
+    lower = text.lower()
+    found = []
+    for skill in SKILL_VOCABULARY:
+        pattern = r"(?<![a-z0-9])" + re.escape(skill) + r"(?![a-z0-9])"
+        if re.search(pattern, lower):
+            found.append(skill.title() if skill not in ["c++", "nlp", "aws", "html", "css", "sql"] else skill.upper())
+    return sorted(set(found))
+
+def extract_education(text):
+    terms = ["B.E.", "B.Tech", "Bachelor", "B.Sc", "M.Sc", "M.Tech", "MBA", "Ph.D", "Diploma", "HSC", "SSC"]
+    lower = text.lower()
+    return [term for term in terms if term.lower() in lower]
+
+
+def extract_academic_scores(text):
+    scores = []
+    seen = set()
+    number_pattern = r"\d{1,2}(?:\.\d+)?"
+    cgpa_label = r"(?:c\.?\s*g\.?\s*p\.?\s*a\.?|g\.?\s*p\.?\s*a\.?|grade\s+point\s+average)"
+    cgpa_prefix = re.compile(
+        rf"(?<![a-z])(?P<label>{cgpa_label})(?![a-z])"
+        rf"(?:\s*\([^)]{{0,40}}\))?"
+        rf"(?:\s*(?:on|out\s+of)\s*10(?:\.0+)?)?"
+        rf"\s*[:=\-]?\s*(?P<value>{number_pattern})"
+        rf"(?:\s*(?:/|out\s+of)\s*(?P<maximum>{number_pattern}))?",
+        re.IGNORECASE
+    )
+    cgpa_suffix = re.compile(
+        rf"(?<![\d.])(?P<value>{number_pattern})"
+        rf"(?:\s*(?:/|out\s+of)\s*(?P<maximum>{number_pattern}))?"
+        rf"\s*(?P<label>{cgpa_label})(?![a-z])",
+        re.IGNORECASE
+    )
+    level_patterns = [
+        (
+            "bachelor",
+            re.compile(
+                r"\b(?:bachelor(?:s|['’]s)?|undergraduate|"
+                r"b\.?\s*e\.?|b\.?\s*tech|b\.?\s*sc|b\.?\s*com|"
+                r"b\.?\s*ca|b\.?\s*a\.?|b\.?\s*arch|b\.?\s*pharm|"
+                r"b\.?\s*des|b\.?\s*voc|bca|bba|bcom|barch|bpharm)\b",
+                re.IGNORECASE
+            )
+        ),
+        (
+            "postgraduate",
+            re.compile(
+                r"\b(?:master(?:s|['’]s)?|postgraduate|m\.?\s*e\.?|"
+                r"m\.?\s*tech|m\.?\s*sc|m\.?\s*com|mca|mba|ph\.?d)\b",
+                re.IGNORECASE
+            )
+        ),
+        (
+            "hsc",
+            re.compile(
+                r"\b(?:h\.?\s*s\.?\s*c\.?|class\s*(?:12(?:th)?|xii)|"
+                r"12th|higher secondary|senior secondary|intermediate|"
+                r"plus\s*2)\b",
+                re.IGNORECASE
+            )
+        ),
+        (
+            "ssc",
+            re.compile(
+                r"\b(?:s\.?\s*s\.?\s*c\.?|class\s*(?:10(?:th)?|x)|"
+                r"10th|secondary school|matric(?:ulation)?)\b",
+                re.IGNORECASE
+            )
+        ),
+        (
+            "school",
+            re.compile(
+                r"\bschool\b",
+                re.IGNORECASE
+            )
+        ),
+    ]
+    percentage_label = re.compile(
+        r"\b(?:percentage|percent(?:age)?|aggregate(?:\s+percentage)?|"
+        r"marks\s+percentage)\b\s*(?:score|marks)?\s*[:=\-]?\s*"
+        r"(\d{1,3}(?:\.\d+)?)",
+        re.IGNORECASE
+    )
+    percentage_value = re.compile(
+        r"(?<![\d.])(\d{1,3}(?:\.\d+)?)\s*(?:%|percent\b)",
+        re.IGNORECASE
+    )
+    education_context = re.compile(
+        r"\b(?:education|academic|school|college|university|degree|"
+        r"bachelor|master|diploma|ssc|hsc|10th|12th|class\s*(?:10|12|x|xii)|"
+        r"b\.?e\.?|b\.?tech|b\.?sc|m\.?e\.?|m\.?tech|m\.?sc|"
+        r"bca|mca|mba|ph\.?d|higher secondary|senior secondary|"
+        r"intermediate|matric(?:ulation)?)\b",
+        re.IGNORECASE
+    )
+    lines = text.splitlines()
+    line_starts = [0]
+    line_starts.extend(match.end() for match in re.finditer(r"\n", text))
+
+    def add_score(kind, value, level=None):
+        value = round(float(value), 2)
+        upper_limit = 100 if kind == "percentage" else 10
+        if not 0 <= value <= upper_limit:
+            return
+
+        key = (kind, value, level)
+        if key not in seen:
+            score = {"kind": kind, "value": value}
+            if kind == "cgpa":
+                score["level"] = level or "unspecified"
+            elif level:
+                score["level"] = level
+            scores.append(score)
+            seen.add(key)
+
+    def academic_level(start, end):
+        score_line = max(
+            index
+            for index, line_start in enumerate(line_starts)
+            if line_start <= start
+        )
+        score_line = min(score_line, len(lines) - 1)
+
+        def line_level_matches(line_index):
+            line = lines[line_index]
+            line_start = line_starts[line_index]
+            matches = []
+            for priority, (level, pattern) in enumerate(level_patterns):
+                matches.extend(
+                    (
+                        match.start(),
+                        match.end(),
+                        priority,
+                        level
+                    )
+                    for match in pattern.finditer(line)
+                )
+            return line_start, matches
+
+        score_line_start, same_line_matches = line_level_matches(score_line)
+        if same_line_matches:
+            return min(
+                same_line_matches,
+                key=lambda match: (
+                    max(
+                        0,
+                        max(
+                            score_line_start + match[0] - end,
+                            start - (score_line_start + match[1])
+                        )
+                    ),
+                    match[2]
+                )
+            )[3]
+
+        for line_index in range(score_line - 1, max(-1, score_line - 3), -1):
+            if (
+                cgpa_prefix.search(lines[line_index])
+                or cgpa_suffix.search(lines[line_index])
+                or percentage_label.search(lines[line_index])
+                or percentage_value.search(lines[line_index])
+            ):
+                break
+            _, matches = line_level_matches(line_index)
+            if matches:
+                return min(
+                    matches,
+                    key=lambda match: (len(lines[line_index]) - match[1], match[2])
+                )[3]
+
+        return "unspecified"
+
+    cgpa_matches = []
+    for pattern in (cgpa_prefix, cgpa_suffix):
+        for match in pattern.finditer(text):
+            value = match.group("value")
+            maximum = match.group("maximum")
+            if pattern is cgpa_suffix:
+                preceding_text = text[max(0, match.start("value") - 40):match.start("value")]
+                if re.search(
+                    r"(?:\b(?:class|standard|std|grade|year|semester|sem)\s*|"
+                    r"/|\bout\s+of\s*)$",
+                    preceding_text,
+                    re.IGNORECASE
+                ):
+                    continue
+            if maximum is None or float(maximum) == 10:
+                cgpa_matches.append((match.start(), match.end(), value))
+
+    for start, end, value in sorted(cgpa_matches):
+        add_score("cgpa", value, academic_level(start, end))
+
+    for line_index, line in enumerate(lines):
+        line_start = line_starts[line_index]
+        for match in percentage_label.finditer(line):
+            start = line_start + match.start(1)
+            end = line_start + match.end(1)
+            level = academic_level(start, end)
+            add_score(
+                "percentage",
+                match.group(1),
+                level if level != "unspecified" else None
+            )
+
+        context_start = max(0, line_index - 2)
+        nearby_text = "\n".join(lines[context_start:line_index + 1])
+        if education_context.search(nearby_text):
+            for match in percentage_value.finditer(line):
+                start = line_start + match.start(1)
+                end = line_start + match.end(1)
+                level = academic_level(start, end)
+                add_score(
+                    "percentage",
+                    match.group(1),
+                    level if level != "unspecified" else None
+                )
+
+    return scores
+
+
+def has_academic_score_in_range(
+    scores,
+    kind,
+    lower,
+    upper=None,
+    lower_exclusive=False,
+    upper_inclusive=False,
+    level=None
+):
+    matching_scores = [
+        score for score in scores or []
+        if score.get("kind") == kind
+    ]
+    if level is not None:
+        level_scores = [
+            score for score in matching_scores
+            if score.get("level") == level
+        ]
+        matching_scores = level_scores
+
+    for score in matching_scores:
+        value = score.get("value")
+        if value is None:
+            continue
+
+        meets_lower = value > lower if lower_exclusive else value >= lower
+        meets_upper = (
+            upper is None
+            or (value <= upper if upper_inclusive else value < upper)
+        )
+        if meets_lower and meets_upper:
+            return True
+
+    return False
+
+
+def extract_experience_months(text):
+    import re
+    from datetime import datetime
+
+    text = text.lower()
+    values = []
+
+    # Month names and abbreviations
+    month_names = (
+        r"jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|"
+        r"may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|"
+        r"sep(?:t(?:ember)?)?|oct(?:ober)?|"
+        r"nov(?:ember)?|dec(?:ember)?"
+    )
+
+    def to_month_number(value):
+        try:
+            return datetime.strptime(value[:3].title(), "%b").month
+        except ValueError:
+            return None
+
+    # 1. Combined experience: 1 year 6 months
+    combined_pattern = (
+        r"(\d+(?:\.\d+)?)\s*\+?\s*(?:years?|yrs?)"
+        r"\s*(?:and\s*)?(\d+)\s*(?:months?|mos?)"
+    )
+
+    for match in re.finditer(combined_pattern, text):
+        years = float(match.group(1))
+        months = int(match.group(2))
+        values.append(round(years * 12) + months)
+
+    remaining_text = re.sub(combined_pattern, " ", text)
+
+    # 2. Month-only experience
+    month_patterns = [
+        r"(\d+)\s*[- ]?\s*(?:months?|mos?)\s*"
+        r"(?:of\s+)?(?:work\s+)?(?:experience|exp|internship|intern)\b",
+
+        r"(?:experience|exp|internship|intern)\s*"
+        r"(?:of\s*)?[:\-]?\s*(\d+)\s*[- ]?\s*(?:months?|mos?)\b",
+
+        r"(?:worked|working|employed)\s+for\s+"
+        r"(\d+)\s*[- ]?\s*(?:months?|mos?)\b"
+    ]
+
+    for pattern in month_patterns:
+        for match in re.finditer(pattern, remaining_text):
+            values.append(int(match.group(1)))
+
+    # 3. Year-only experience
+    year_patterns = [
+        r"(\d+(?:\.\d+)?)\s*\+?\s*(?:years?|yrs?)\s*"
+        r"(?:of\s+)?(?:work\s+)?(?:experience|exp)\b",
+
+        r"(?:experience|exp)\s*[:\-]?\s*"
+        r"(\d+(?:\.\d+)?)\s*\+?\s*(?:years?|yrs?)\b"
+    ]
+
+    for pattern in year_patterns:
+        for match in re.finditer(pattern, remaining_text):
+            values.append(round(float(match.group(1)) * 12))
+
+    # 4. Employment date ranges, such as Jan 2025 - Feb 2025
+    date_pattern = (
+        rf"\b({month_names})\.?\s+(\d{{4}})"
+        rf"\s*(?:-|–|—|to|until)\s*"
+        rf"({month_names})\.?\s+(\d{{4}})\b"
+    )
+
+    for line in text.splitlines():
+        # Only consider lines mentioning work or employment
+        if not re.search(
+            r"experience|employment|internship|intern|worked|working|job|career",
+            line
+        ):
+            continue
+
+        for match in re.finditer(date_pattern, line):
+            start_month = to_month_number(match.group(1))
+            start_year = int(match.group(2))
+            end_month = to_month_number(match.group(3))
+            end_year = int(match.group(4))
+
+            if start_month and end_month:
+                duration = (
+                    (end_year - start_year) * 12
+                    + end_month - start_month + 1
+                )
+
+                if 1 <= duration <= 600:
+                    values.append(duration)
+
+    # Return the largest detected duration to avoid double counting
+    return max(values) if values else 0
+
+
+def parse_resume(uploaded_file):
+    text = extract_text(uploaded_file)
+
+    if not text.strip():
+        raise ValueError("No selectable text found.")
+
+    experience_months = extract_experience_months(text)
+
+    return {
+        "name": extract_name(text),
+        "email": extract_email(text),
+        "phone": extract_phone(text),
+        "city": extract_city(text),
+        "skills": extract_skills(text),
+        "education": extract_education(text),
+        "academic_scores": extract_academic_scores(text),
+
+        # Store total experience in months
+        "experience_months": experience_months,
+
+        # Keep years for your existing scoring module
+        "experience_years": experience_months / 12,
+
+        "resume_text": text
+    }
