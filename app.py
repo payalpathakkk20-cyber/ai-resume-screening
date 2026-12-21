@@ -480,7 +480,7 @@ input::placeholder, textarea::placeholder {
 .block-container {
     max-width: 1380px;
     padding-top: .5rem;
-    padding-bottom: 7rem;
+    padding-bottom: 3rem;
     padding-left: clamp(1.5rem, 2.2vw, 2.4rem);
     padding-right: clamp(1rem, 1.8vw, 2rem);
 }
@@ -625,13 +625,10 @@ h3 { font-size: 1.12rem !important; font-weight: 700 !important; }
     outline-offset: 2px;
 }
 .section-nav-shell {
-    position: fixed;
-    top: 7rem;
-    left: 50%;
-    z-index: 1000000;
     box-sizing: border-box;
-    width: min(calc(100% - 2rem), 1380px);
-    transform: translateX(-50%);
+    width: 100%;
+    max-width: 1380px;
+    margin: 0 auto .75rem;
     display: flex;
     align-items: center;
     gap: 1.25rem;
@@ -656,19 +653,11 @@ h3 { font-size: 1.12rem !important; font-weight: 700 !important; }
     border-radius: 14px;
     box-shadow: 0 8px 22px rgba(20, 33, 61, .14);
 }
-@media (min-width: 701px) {
-    body:has([data-testid="stSidebar"][data-collapsed="false"]) .section-nav-shell {
-        left: calc(300px + max(5rem, calc(50vw - 760px)));
-        width: min(calc(100vw - 300px - 10rem), 1220px);
-        transform: none;
-    }
-}
 @media (min-width: 701px) and (max-width: 1320px) {
     body:has([data-testid="stSidebar"][data-collapsed="false"]) .section-nav-label {
         display: none;
     }
 }
-.section-nav-spacer { height: 7.5rem; }
 .section-nav-label {
     flex: 0 0 auto;
     margin-right: .25rem;
@@ -724,7 +713,7 @@ h3 { font-size: 1.12rem !important; font-weight: 700 !important; }
     outline-offset: 2px;
 }
 .section-anchor {
-    scroll-margin-top: 8rem;
+    scroll-margin-top: 4rem;
 }
 [data-testid="stSidebar"] {
     background: #ffffff;
@@ -819,18 +808,13 @@ h3 { font-size: 1.12rem !important; font-weight: 700 !important; }
     margin-bottom: .45rem;
 }
 .site-footer {
-    position: fixed;
-    bottom: .75rem;
-    left: 50%;
-    z-index: 999980;
     box-sizing: border-box;
     width: min(calc(100% - 2rem), 1380px);
-    transform: translateX(-50%);
+    margin: 2rem auto 0;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 1rem;
-    margin-top: 0;
     padding: .8rem 1rem;
     background: rgba(255, 255, 255, .97);
     border: 1px solid #cbd7ea;
@@ -838,13 +822,6 @@ h3 { font-size: 1.12rem !important; font-weight: 700 !important; }
     border-radius: 16px;
     box-shadow: 0 10px 28px rgba(20, 33, 61, .16);
     backdrop-filter: blur(14px);
-}
-@media (min-width: 701px) {
-    body:has([data-testid="stSidebar"][data-collapsed="false"]) .site-footer {
-        left: calc(300px + max(5rem, calc(50vw - 760px)));
-        width: min(calc(100vw - 300px - 10rem), 1220px);
-        transform: none;
-    }
 }
 .footer-brand {
     display: flex;
@@ -958,9 +935,8 @@ hr { border-color: var(--line); }
 
 @media (max-width: 700px) {
     .section-nav-shell {
-        width: calc(100% - 1rem);
+        width: 100%;
         gap: .6rem;
-        top: 6rem;
     }
     .section-nav {
         flex-wrap: nowrap;
@@ -987,14 +963,12 @@ hr { border-color: var(--line); }
         font-size: .74rem;
     }
     .section-anchor { scroll-margin-top: 8rem; }
-    .section-nav-spacer { height: 9rem; }
-    .block-container { padding-bottom: 6.5rem; }
+    .block-container { padding-bottom: 2rem; }
     .site-footer {
         align-items: center;
         flex-direction: row;
         flex-wrap: nowrap;
         gap: .3rem;
-        bottom: .5rem;
         padding: .45rem .55rem;
     }
     .footer-brand { align-items: center; flex: 1 1 auto; gap: .35rem; }
@@ -1015,7 +989,7 @@ hr { border-color: var(--line); }
     box-sizing: border-box;
     width: 100%;
     background: rgba(248, 250, 255, .98);
-    padding: .25rem 0 .65rem;
+    padding: .1rem 0 .25rem;
     border-bottom: 1px solid var(--line);
     box-shadow: 0 4px 12px rgba(20, 33, 61, .06);
 }
@@ -1030,10 +1004,10 @@ hr { border-color: var(--line); }
     align-items: flex-end;
 }
 .account-header-spacer {
-    height: 3.6rem;
+    height: 3rem;
 }
 .st-key-account_header h3 {
-    margin: .25rem 0;
+    margin: .1rem 0;
     font-size: 1.15rem !important;
     letter-spacing: -.02em;
 }
@@ -1128,7 +1102,6 @@ with st.container(key="section_navigation"):
             <a href="#recruiter-review-export">Recruiter review &amp; export</a>
         </nav>
     </div>
-    <div class="section-nav-spacer" aria-hidden="true"></div>
     """, unsafe_allow_html=True)
 
 st.markdown(f"""
