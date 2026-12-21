@@ -462,7 +462,11 @@ input::placeholder, textarea::placeholder {
     color: var(--ink) !important;
 }
 
-[data-testid="stHeader"] { background: rgba(245, 247, 251, .92); }
+[data-testid="stHeader"],
+[data-testid="stToolbar"],
+[data-testid="stDecoration"] {
+    display: none !important;
+}
 [data-testid="stSidebar"] {
     background: #fff;
     border-right: 1px solid var(--line);
@@ -475,7 +479,7 @@ input::placeholder, textarea::placeholder {
 
 .block-container {
     max-width: 1380px;
-    padding-top: 1.6rem;
+    padding-top: .5rem;
     padding-bottom: 7rem;
     padding-left: clamp(1.5rem, 2.2vw, 2.4rem);
     padding-right: clamp(1rem, 1.8vw, 2rem);
@@ -611,10 +615,6 @@ h3 { font-size: 1.12rem !important; font-weight: 700 !important; }
 [data-testid="stButton"] > button[kind="primary"]:focus-visible {
     outline: 3px solid rgba(53, 89, 199, .35);
     outline-offset: 2px;
-}
-[data-testid="stHeader"] {
-    background: rgba(248, 250, 255, .92);
-    border-bottom: 1px solid rgba(223, 230, 240, .8);
 }
 .section-nav-shell {
     position: fixed;
