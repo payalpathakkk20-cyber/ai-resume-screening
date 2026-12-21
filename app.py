@@ -999,9 +999,14 @@ hr { border-color: var(--line); }
     .footer-icon { width: 1.2rem; height: 1.2rem; }
 }
 .st-key-account_header {
+    position: sticky;
+    top: 0;
+    z-index: 1000001;
+    background: rgba(248, 250, 255, .98);
     margin-bottom: .5rem;
     padding: .25rem 0 .65rem;
     border-bottom: 1px solid var(--line);
+    box-shadow: 0 4px 12px rgba(20, 33, 61, .06);
 }
 .st-key-account_header h3 {
     margin: .25rem 0;
@@ -1015,8 +1020,11 @@ hr { border-color: var(--line); }
 @media (max-width: 700px) {
     .st-key-account_header [data-testid="stButton"] > button {
         min-width: 0;
-        padding: .45rem .55rem;
-        font-size: .8rem;
+        padding: .4rem .45rem;
+        font-size: .75rem;
+    }
+    .st-key-account_header h3 {
+        font-size: 1rem !important;
     }
 }
 </style>
@@ -1028,62 +1036,43 @@ authenticated_user = st.session_state.get("authenticated_user")
 account_header = st.container(key="account_header")
 with account_header:
     if authenticated_user is None:
-        brand_column, actions_column = st.columns(
-            [5, 3],
+        brand_column, action_column = st.columns(
+            [4, 2],
             vertical_alignment="center",
         )
         with brand_column:
             st.markdown("### ASVORA | Resume Intelligence")
-        with actions_column:
-            login_column, signup_column = st.columns(
-                2,
-                vertical_alignment="center",
-            )
-            with login_column:
-                if st.button(
-                    "Log in",
-                    key="open_login_dialog",
-                    type="primary",
-                    width="content",
-                ):
-                    render_auth_dialog()
-            with signup_column:
-                if st.button(
-                    "Sign up",
-                    key="open_signup_dialog",
-                    type="primary",
-                    width="content",
-                ):
-                    render_auth_dialog()
+        with action_column:
+            if st.button(
+                "Sign in / Sign up",
+                key="open_auth_dialog",
+                type="primary",
+                width="content",
+            ):
+                render_auth_dialog()
     else:
-        brand_column, actions_column = st.columns(
-            [5, 3],
+        brand_column, action_column = st.columns(
+            [4, 2],
             vertical_alignment="center",
         )
         with brand_column:
             st.markdown("### ASVORA | Resume Intelligence")
-        with actions_column:
-            user_column, signout_column = st.columns(
-                [1.5, 1],
-                vertical_alignment="center",
-            )
-            with user_column:
-                st.caption(f"Signed in as **{authenticated_user['full_name']}**")
-            with signout_column:
-                if st.button(
-                    "Sign out",
-                    key="sign_out_button",
-                    width="content",
+        with action_column:
+            st.caption(f"Signed in as **{authenticated_user['full_name']}**")
+            if st.button(
+                "Sign out",
+                key="sign_out_button",
+                width="content",
+            ):
+                for key in (
+                    "authenticated_user",
+                    "auth_notice",
+                    "screening_result_cache",
+                    "recruiter_decisions",
+                    "resume_uploads",
                 ):
-                    for key in (
-                        "authenticated_user",
-                        "auth_notice",
-                        "screening_result_cache",
-                        "recruiter_decisions",
-                        "resume_uploads",
-                    ):
-                        st.session_state.pop(key, None)
-                    st.rerun()
+                    st.session_state.pop(key, None)
+                st.rerun()
 
 if authenticated_user is not None:
     auth_notice = st.session_state.pop("auth_notice", None)
