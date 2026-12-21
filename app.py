@@ -1534,3 +1534,4 @@ st.markdown(f"""
 </footer>
 <p class="footer-credit">© ASVORA IT Institute &amp; Professional Training. All rights reserved.</p>
 """, unsafe_allow_html=True)
+# GitHub deployment test
