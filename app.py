@@ -1641,31 +1641,34 @@ if uploaded_files:
             "Project and internship details are extracted from the resume "
             "and shown as written. Verify them against the original file."
         )
-        st.markdown("#### Projects")
-        if resume_sections["projects"]:
-            for section in resume_sections["projects"]:
-                st.text(section)
-        else:
-            st.caption(
-                "No clearly labeled projects section was detected. "
-                "Check the original resume text below."
-            )
+        projects_column, internships_column = st.columns(2)
+        with projects_column:
+            st.markdown("#### Projects")
+            if resume_sections["projects"]:
+                for section in resume_sections["projects"]:
+                    st.text(section)
+            else:
+                st.caption(
+                    "No clearly labeled projects section was detected. "
+                    "Check the original resume text below."
+                )
 
-        st.markdown("#### Internships")
-        if resume_sections["internships"]:
-            for section in resume_sections["internships"]:
-                st.text(section)
-        else:
-            st.caption(
-                "No clearly labeled internships section was detected. "
-                "Check the original resume text below."
-            )
+        with internships_column:
+            st.markdown("#### Internships")
+            if resume_sections["internships"]:
+                for section in resume_sections["internships"]:
+                    st.text(section)
+            else:
+                st.caption(
+                    "No clearly labeled internships section was detected. "
+                    "Check the original resume text below."
+                )
 
-        for section in resume_sections["experience_with_internship"]:
-            st.markdown(
-                "**Experience section containing an internship mention**"
-            )
-            st.text(section)
+            for section in resume_sections["experience_with_internship"]:
+                st.markdown(
+                    "**Experience section containing an internship mention**"
+                )
+                st.text(section)
 
         with st.expander("Inspect extracted resume text"):
             st.caption("Always verify extracted details against the original resume.")
