@@ -65,6 +65,19 @@ class ExperienceExtractionTests(unittest.TestCase):
 
         self.assertEqual(breakdown["internship_experience_months"], 3)
 
+    def test_counts_plus_years_to_present_as_one_work_duration(self):
+        breakdown = extract_experience_breakdown(
+            "Time and Text Functions\n"
+            "PROFESSIONAL EXPERIENCE\n"
+            "IT Trainer - Seed Infotech, Pune\n"
+            "3+ Years – Present\n"
+            "Deliver software testing and programming training."
+        )
+
+        self.assertEqual(breakdown["work_experience_months"], 36)
+        self.assertEqual(breakdown["internship_experience_months"], 0)
+        self.assertEqual(breakdown["experience_months"], 36)
+
     def test_keeps_legacy_duration_formats_and_returns_total(self):
         cases = {
             "1 month experience": (1, 0, 1),

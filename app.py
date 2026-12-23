@@ -20,6 +20,8 @@ from auth_store import (
     initialize_user_store,
 )
 
+EXPERIENCE_PARSER_VERSION = 2
+
 
 @st.dialog("Welcome to ASVORA")
 def render_auth_dialog():
@@ -1236,7 +1238,8 @@ if uploaded_files:
             hashlib.sha256(uploaded.getvalue()).digest(),
             role_text,
             tuple(required_skills),
-            minimum_experience
+            minimum_experience,
+            EXPERIENCE_PARSER_VERSION,
         )
         for uploaded in uploaded_files
     ]
