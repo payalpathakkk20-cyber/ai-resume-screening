@@ -304,12 +304,12 @@ def render_recruiter_review(df):
     )
 
     def select_candidate_from_table():
-        selected_rows = st.session_state[
+        selection = st.session_state[
             "recruiter_review_table"
-        ].selection.rows
-        if selected_rows:
+        ].selection
+        if selection.rows and "name" in selection.columns:
             st.session_state["recruiter_review_candidate"] = (
-                candidate_keys[selected_rows[0]]
+                candidate_keys[selection.rows[0]]
             )
 
     st.dataframe(
@@ -324,7 +324,7 @@ def render_recruiter_review(df):
         width="stretch",
         hide_index=True,
         on_select=select_candidate_from_table,
-        selection_mode="single-row",
+        selection_mode="single-cell",
         key="recruiter_review_table"
     )
 
