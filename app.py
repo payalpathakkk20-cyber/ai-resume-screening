@@ -7,6 +7,7 @@ import streamlit as st
 import pandas as pd
 import plotly.express as px
 from modules.resume_parser import (
+    extract_experience_breakdown,
     extract_project_and_internship_sections,
     has_academic_score_in_range,
     parse_resume
@@ -120,6 +121,28 @@ def format_experience(months):
     return " ".join(parts)
 
 
+def format_experience_by_type(
+    internship_months,
+    work_months,
+    total_months
+):
+    formatted = []
+    for months, label in (
+        (internship_months, "Internship"),
+        (work_months, "Work experience"),
+    ):
+        try:
+            months = int(months)
+        except (TypeError, ValueError):
+            months = 0
+        if months > 0:
+            formatted.append(f"{format_experience(months)} ({label})")
+
+    if formatted:
+        return "; ".join(formatted)
+    return format_experience(total_months)
+
+
 def format_academic_scores(scores):
     if not isinstance(scores, list) or not scores:
         return "Not detected"
@@ -210,13 +233,27 @@ def render_recruiter_review(df):
             "email",
             "city",
             "experience_months",
+            "internship_experience_months",
+            "work_experience_months",
             "primary_category",
             "match_score"
         ]
     ].copy()
 
-    review_df["experience_months"] = (
-        review_df["experience_months"].apply(format_experience)
+    review_df["experience_months"] = review_df.apply(
+        lambda candidate: format_experience_by_type(
+            candidate["internship_experience_months"],
+            candidate["work_experience_months"],
+            candidate["experience_months"],
+        ),
+        axis=1,
+    )
+    review_df.drop(
+        columns=[
+            "internship_experience_months",
+            "work_experience_months",
+        ],
+        inplace=True,
     )
 
     review_df.rename(
@@ -1277,6 +1314,31 @@ if uploaded_files:
         for key in file_keys
         if screening_cache[key]["candidate"] is not None
     ]
+    experience_fields = {
+        "experience_months",
+        "internship_experience_months",
+        "work_experience_months",
+    }
+    for candidate in results:
+        if experience_fields.issubset(candidate):
+            continue
+
+        experience_breakdown = extract_experience_breakdown(
+            candidate.get("resume_text", "")
+        )
+        candidate.update(experience_breakdown)
+        candidate["experience_years"] = (
+            experience_breakdown["experience_months"] / 12
+        )
+        candidate.update(
+            score_candidate(
+                candidate,
+                required_skills=required_skills,
+                job_description=role_text,
+                minimum_experience=minimum_experience
+            )
+        )
+
     errors = [
         screening_cache[key]["error"]
         for key in file_keys
@@ -1481,6 +1543,8 @@ if uploaded_files:
                 "primary_category",
                 "academic_scores",
                 "experience_months",
+                "internship_experience_months",
+                "work_experience_months",
                 "category_matched_skills",
                 "category_missing_skills",
                 "category_skills",
@@ -1488,8 +1552,20 @@ if uploaded_files:
             ]
         ].copy()
 
-        display["experience_months"] = (
-            display["experience_months"].apply(format_experience)
+        display["experience_months"] = display.apply(
+            lambda candidate: format_experience_by_type(
+                candidate["internship_experience_months"],
+                candidate["work_experience_months"],
+                candidate["experience_months"],
+            ),
+            axis=1,
+        )
+        display.drop(
+            columns=[
+                "internship_experience_months",
+                "work_experience_months",
+            ],
+            inplace=True,
         )
         display["city"] = display["city"].fillna("").apply(
             lambda city: city or "Not detected"
@@ -1593,7 +1669,11 @@ if uploaded_files:
 
         d2.metric(
             "Experience extracted",
-            format_experience(person["experience_months"])
+            format_experience_by_type(
+                person["internship_experience_months"],
+                person["work_experience_months"],
+                person["experience_months"],
+            )
         )
 
         d3.metric(

@@ -47,6 +47,8 @@ score.
 Candidate profiles also show project and internship sections found in each
 resume. Compare the extracted sections with the original resume, especially
 when an internship is listed under work experience.
+Experience durations are shown separately for internships and work, while
+overlapping date ranges are counted only once in the overall experience total.
 
 ## Important limitations
 - Name, phone, education and experience extraction use simple heuristics and can be wrong.

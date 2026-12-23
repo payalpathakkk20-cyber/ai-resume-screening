@@ -1,4 +1,5 @@
 import re
+from datetime import datetime
 from io import BytesIO
 import fitz
 from docx import Document
@@ -347,6 +348,31 @@ _RESUME_SECTION_HEADINGS = {
 }
 
 
+def _normalize_resume_heading(value):
+    heading = re.sub(r"^\s*\d+(?:\.\d+)*[.)]?\s*", "", value)
+    heading = re.sub(r"^\s*[-*#•▪]+\s*", "", heading)
+    heading = re.sub(r"[\s:|–—-]+$", "", heading).strip()
+    return re.sub(r"\s+", " ", heading).casefold().replace("&", "and")
+
+
+def _match_resume_section_heading(line):
+    heading = _normalize_resume_heading(line)
+    if heading in _RESUME_SECTION_HEADINGS:
+        return _RESUME_SECTION_HEADINGS[heading], ""
+
+    for delimiter in (":", "|"):
+        if delimiter in line:
+            possible_heading, _, inline_content = line.partition(delimiter)
+            possible_heading = _normalize_resume_heading(possible_heading)
+            if possible_heading in _RESUME_SECTION_HEADINGS:
+                return (
+                    _RESUME_SECTION_HEADINGS[possible_heading],
+                    inline_content.strip(),
+                )
+
+    return None
+
+
 def extract_project_and_internship_sections(text):
     sections = {
         "projects": [],
@@ -355,12 +381,6 @@ def extract_project_and_internship_sections(text):
     }
     active_categories = None
     active_lines = []
-
-    def normalize_heading(value):
-        heading = re.sub(r"^\s*\d+(?:\.\d+)*[.)]?\s*", "", value)
-        heading = re.sub(r"^\s*[-*#•▪]+\s*", "", heading)
-        heading = re.sub(r"[\s:|–—-]+$", "", heading).strip()
-        return re.sub(r"\s+", " ", heading).casefold().replace("&", "and")
 
     def save_active_section():
         if active_categories is None:
@@ -382,26 +402,243 @@ def extract_project_and_internship_sections(text):
             sections["experience_with_internship"].append(content)
 
     for line in text.splitlines():
-        heading = normalize_heading(line)
-        inline_content = ""
-        for delimiter in (":", "|"):
-            if delimiter in line:
-                possible_heading, _, possible_content = line.partition(delimiter)
-                possible_heading = normalize_heading(possible_heading)
-                if possible_heading in _RESUME_SECTION_HEADINGS:
-                    heading = possible_heading
-                    inline_content = possible_content.strip()
-                    break
-
-        if heading in _RESUME_SECTION_HEADINGS:
+        section_heading = _match_resume_section_heading(line)
+        if section_heading is not None:
             save_active_section()
-            active_categories = _RESUME_SECTION_HEADINGS[heading]
+            active_categories, inline_content = section_heading
             active_lines = [inline_content] if inline_content else []
         elif active_categories is not None:
             active_lines.append(line.rstrip())
 
     save_active_section()
     return sections
+
+
+def extract_experience_breakdown(text):
+    lines = text.splitlines()
+    active_categories = None
+    active_type = None
+    previous_lines = []
+    intervals = {
+        "internship": set(),
+        "work": set(),
+    }
+    stated_months = {
+        "internship": [],
+        "work": [],
+    }
+
+    month_names = (
+        r"jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|"
+        r"may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|"
+        r"sep(?:t(?:ember)?)?|oct(?:ober)?|"
+        r"nov(?:ember)?|dec(?:ember)?"
+    )
+    range_separator = r"\s*(?:-|–|—|to|until)\s*"
+    present = r"present|current|now"
+    named_month_range = re.compile(
+        rf"\b(?P<start_month>{month_names})\.?\s+"
+        rf"(?P<start_year>\d{{4}}){range_separator}"
+        rf"(?:(?P<end_month>{month_names})\.?\s+"
+        rf"(?P<end_year>\d{{4}})|(?P<end_present>{present}))",
+        re.IGNORECASE,
+    )
+    numeric_month_range = re.compile(
+        rf"\b(?P<start_month>0?[1-9]|1[0-2])\s*[/.-]\s*"
+        rf"(?P<start_year>\d{{4}}){range_separator}"
+        rf"(?:(?P<end_month>0?[1-9]|1[0-2])\s*[/.-]\s*"
+        rf"(?P<end_year>\d{{4}})|(?P<end_present>{present}))",
+        re.IGNORECASE,
+    )
+    year_range = re.compile(
+        rf"\b(?P<start_year>(?:19|20)\d{{2}}){range_separator}"
+        rf"(?:(?P<end_year>(?:19|20)\d{{2}})|(?P<end_present>{present}))",
+        re.IGNORECASE,
+    )
+    combined_duration = re.compile(
+        r"\b(?P<years>\d+(?:\.\d+)?)\s*\+?\s*(?:years?|yrs?)"
+        r"\s*(?:and\s*)?(?P<months>\d+)\s*(?:months?|mos?)\b",
+        re.IGNORECASE,
+    )
+    month_duration = re.compile(
+        r"\b(?P<months>\d+)\s*(?:months?|mos?)\b",
+        re.IGNORECASE,
+    )
+    year_duration = re.compile(
+        r"\b(?P<years>\d+(?:\.\d+)?)\s*\+?\s*(?:years?|yrs?)\b",
+        re.IGNORECASE,
+    )
+    internship_term = re.compile(
+        r"\bintern(?:ships?|s|ed|ing)?\b",
+        re.IGNORECASE,
+    )
+    work_term = re.compile(
+        r"\b(?:experience|exp|employment|worked|working|employed|job|career)\b",
+        re.IGNORECASE,
+    )
+
+    def store_interval(category, start_year, start_month, end_year, end_month):
+        start = int(start_year) * 12 + int(start_month) - 1
+        end = int(end_year) * 12 + int(end_month) - 1
+        if start <= end and end - start < 600:
+            intervals[category].add((start, end))
+
+    def duration_from_interval(matches, category, year_only=False):
+        current_date = datetime.now()
+
+        def month_number(value):
+            try:
+                return int(value)
+            except ValueError:
+                return datetime.strptime(value[:3].title(), "%b").month
+
+        for match in matches:
+            start_month = (
+                month_number(match.group("start_month"))
+                if not year_only
+                else 1
+            )
+            start_year = int(match.group("start_year"))
+
+            if match.group("end_present"):
+                end_year = current_date.year
+                end_month = current_date.month
+            else:
+                end_year = int(match.group("end_year"))
+                end_month = (
+                    month_number(match.group("end_month"))
+                    if not year_only
+                    else 12
+                )
+
+            store_interval(
+                category,
+                start_year,
+                start_month,
+                end_year,
+                end_month,
+            )
+
+    def unique_interval_months(interval_values):
+        ordered = sorted(interval_values)
+        if not ordered:
+            return 0
+
+        total = 0
+        start, end = ordered[0]
+        for next_start, next_end in ordered[1:]:
+            if next_start <= end:
+                end = max(end, next_end)
+            else:
+                total += end - start + 1
+                start, end = next_start, next_end
+        return total + end - start + 1
+
+    for line in lines:
+        section_heading = _match_resume_section_heading(line)
+        if section_heading is not None:
+            active_categories, inline_content = section_heading
+            if "internships" in active_categories:
+                active_type = "internship"
+            elif "experience" in active_categories:
+                active_type = "work"
+            else:
+                active_type = None
+            previous_lines = []
+            if not inline_content:
+                continue
+            line = inline_content
+
+        in_unrelated_section = (
+            active_categories is not None
+            and active_categories
+            and not (
+                "internships" in active_categories
+                or "experience" in active_categories
+            )
+        )
+        previous_context = " ".join(previous_lines[-2:])
+        if in_unrelated_section:
+            category = None
+        elif internship_term.search(line):
+            category = "internship"
+        elif internship_term.search(previous_context):
+            category = "internship"
+        elif active_type == "internship":
+            category = "internship"
+        elif work_term.search(line):
+            category = "work"
+        elif active_type == "work":
+            category = "work"
+        elif work_term.search(previous_context):
+            category = "work"
+        else:
+            category = None
+
+        if category is not None:
+            duration_from_interval(
+                named_month_range.finditer(line),
+                category,
+            )
+            duration_from_interval(
+                numeric_month_range.finditer(line),
+                category,
+            )
+            duration_from_interval(
+                year_range.finditer(line),
+                category,
+                year_only=True,
+            )
+
+            combined_matches = list(combined_duration.finditer(line))
+            remaining_line = line
+            for match in reversed(combined_matches):
+                months = round(float(match.group("years")) * 12)
+                months += int(match.group("months"))
+                stated_months[category].append(months)
+                remaining_line = (
+                    remaining_line[:match.start()]
+                    + " "
+                    + remaining_line[match.end():]
+                )
+
+            month_matches = list(month_duration.finditer(remaining_line))
+            for match in month_matches:
+                stated_months[category].append(int(match.group("months")))
+
+            remaining_line = month_duration.sub(" ", remaining_line)
+            for match in year_duration.finditer(remaining_line):
+                stated_months[category].append(
+                    round(float(match.group("years")) * 12)
+                )
+
+        previous_lines.append(line)
+
+    category_months = {}
+    for category in ("internship", "work"):
+        category_months[category] = (
+            unique_interval_months(intervals[category])
+            if intervals[category]
+            else sum(stated_months[category])
+        )
+
+    all_intervals = intervals["internship"] | intervals["work"]
+    total_months = unique_interval_months(all_intervals)
+    total_months += sum(
+        sum(stated_months[category])
+        for category in ("internship", "work")
+        if not intervals[category]
+    )
+
+    return {
+        "internship_experience_months": category_months["internship"],
+        "work_experience_months": category_months["work"],
+        "experience_months": total_months,
+    }
+
+
+def extract_experience_months(text):
+    return extract_experience_breakdown(text)["experience_months"]
 
 
 def extract_academic_scores(text):
@@ -749,7 +986,8 @@ def parse_resume(uploaded_file):
     if not text.strip():
         raise ValueError("No selectable text found.")
 
-    experience_months = extract_experience_months(text)
+    experience_breakdown = extract_experience_breakdown(text)
+    experience_months = experience_breakdown["experience_months"]
 
     return {
         "name": extract_name(text),
@@ -762,6 +1000,12 @@ def parse_resume(uploaded_file):
 
         # Store total experience in months
         "experience_months": experience_months,
+        "internship_experience_months": (
+            experience_breakdown["internship_experience_months"]
+        ),
+        "work_experience_months": (
+            experience_breakdown["work_experience_months"]
+        ),
 
         # Keep years for your existing scoring module
         "experience_years": experience_months / 12,
