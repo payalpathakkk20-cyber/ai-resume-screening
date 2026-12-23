@@ -423,7 +423,11 @@ def extract_experience_breakdown(text):
         "internship": set(),
         "work": set(),
     }
-    stated_months = {
+    section_stated_months = {
+        "internship": [],
+        "work": [],
+    }
+    general_stated_months = {
         "internship": [],
         "work": [],
     }
@@ -456,16 +460,18 @@ def extract_experience_breakdown(text):
         re.IGNORECASE,
     )
     combined_duration = re.compile(
-        r"\b(?P<years>\d+(?:\.\d+)?)\s*\+?\s*(?:years?|yrs?)"
+        r"\b(?P<years>\d+(?:\.\d+)?)(?P<years_plus>\+?)\s*"
+        r"(?:years?|yrs?)"
         r"\s*(?:and\s*)?(?P<months>\d+)\s*(?:months?|mos?)\b",
         re.IGNORECASE,
     )
     month_duration = re.compile(
-        r"\b(?P<months>\d+)\s*(?:months?|mos?)\b",
+        r"\b(?P<months>\d+)(?P<months_plus>\+?)\s*(?:months?|mos?)\b",
         re.IGNORECASE,
     )
     year_duration = re.compile(
-        r"\b(?P<years>\d+(?:\.\d+)?)\s*\+?\s*(?:years?|yrs?)\b",
+        r"\b(?P<years>\d+(?:\.\d+)?)(?P<years_plus>\+?)\s*"
+        r"(?:years?|yrs?)\b",
         re.IGNORECASE,
     )
     internship_term = re.compile(
@@ -482,6 +488,14 @@ def extract_experience_breakdown(text):
         end = int(end_year) * 12 + int(end_month) - 1
         if start <= end and end - start < 600:
             intervals[category].add((start, end))
+
+    def store_stated_duration(category, months, is_minimum):
+        destination = (
+            section_stated_months
+            if active_type is not None
+            else general_stated_months
+        )
+        destination[category].append((months, is_minimum))
 
     def duration_from_interval(matches, category, year_only=False):
         current_date = datetime.now()
@@ -595,7 +609,11 @@ def extract_experience_breakdown(text):
             for match in reversed(combined_matches):
                 months = round(float(match.group("years")) * 12)
                 months += int(match.group("months"))
-                stated_months[category].append(months)
+                store_stated_duration(
+                    category,
+                    months,
+                    bool(match.group("years_plus")),
+                )
                 remaining_line = (
                     remaining_line[:match.start()]
                     + " "
@@ -604,28 +622,47 @@ def extract_experience_breakdown(text):
 
             month_matches = list(month_duration.finditer(remaining_line))
             for match in month_matches:
-                stated_months[category].append(int(match.group("months")))
+                store_stated_duration(
+                    category,
+                    int(match.group("months")),
+                    bool(match.group("months_plus")),
+                )
 
             remaining_line = month_duration.sub(" ", remaining_line)
             for match in year_duration.finditer(remaining_line):
-                stated_months[category].append(
-                    round(float(match.group("years")) * 12)
+                store_stated_duration(
+                    category,
+                    round(float(match.group("years")) * 12),
+                    bool(match.group("years_plus")),
                 )
 
         previous_lines.append(line)
 
     category_months = {}
+    category_is_minimum = {}
     for category in ("internship", "work"):
-        category_months[category] = (
-            unique_interval_months(intervals[category])
-            if intervals[category]
-            else sum(stated_months[category])
+        if intervals[category]:
+            category_months[category] = unique_interval_months(
+                intervals[category]
+            )
+            category_is_minimum[category] = False
+            continue
+
+        durations = (
+            section_stated_months[category]
+            or general_stated_months[category]
+        )
+        category_months[category] = sum(
+            months for months, _ in durations
+        )
+        category_is_minimum[category] = any(
+            is_minimum for _, is_minimum in durations
         )
 
     all_intervals = intervals["internship"] | intervals["work"]
     total_months = unique_interval_months(all_intervals)
     total_months += sum(
-        sum(stated_months[category])
+        category_months[category]
         for category in ("internship", "work")
         if not intervals[category]
     )
@@ -633,6 +670,10 @@ def extract_experience_breakdown(text):
     return {
         "internship_experience_months": category_months["internship"],
         "work_experience_months": category_months["work"],
+        "internship_experience_is_minimum": (
+            category_is_minimum["internship"]
+        ),
+        "work_experience_is_minimum": category_is_minimum["work"],
         "experience_months": total_months,
     }
 
@@ -1005,6 +1046,12 @@ def parse_resume(uploaded_file):
         ),
         "work_experience_months": (
             experience_breakdown["work_experience_months"]
+        ),
+        "internship_experience_is_minimum": (
+            experience_breakdown["internship_experience_is_minimum"]
+        ),
+        "work_experience_is_minimum": (
+            experience_breakdown["work_experience_is_minimum"]
         ),
 
         # Keep years for your existing scoring module

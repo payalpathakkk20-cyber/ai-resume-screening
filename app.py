@@ -20,7 +20,7 @@ from auth_store import (
     initialize_user_store,
 )
 
-EXPERIENCE_PARSER_VERSION = 2
+EXPERIENCE_PARSER_VERSION = 3
 
 
 @st.dialog("Welcome to ASVORA")
@@ -126,19 +126,28 @@ def format_experience(months):
 def format_experience_by_type(
     internship_months,
     work_months,
-    total_months
+    total_months,
+    internship_is_minimum=False,
+    work_is_minimum=False,
 ):
     formatted = []
-    for months, label in (
-        (internship_months, "Internship"),
-        (work_months, "Work experience"),
+    for months, label, is_minimum in (
+        (internship_months, "Internship", internship_is_minimum),
+        (work_months, "Work experience", work_is_minimum),
     ):
         try:
             months = int(months)
         except (TypeError, ValueError):
             months = 0
         if months > 0:
-            formatted.append(f"{format_experience(months)} ({label})")
+            if is_minimum and months % 12 == 0:
+                years = months // 12
+                duration = f"{years}+ {'year' if years == 1 else 'years'}"
+            else:
+                duration = format_experience(months)
+                if is_minimum:
+                    duration += "+"
+            formatted.append(f"{duration} ({label})")
 
     if formatted:
         return "; ".join(formatted)
@@ -237,6 +246,8 @@ def render_recruiter_review(df):
             "experience_months",
             "internship_experience_months",
             "work_experience_months",
+            "internship_experience_is_minimum",
+            "work_experience_is_minimum",
             "primary_category",
             "match_score"
         ]
@@ -247,6 +258,8 @@ def render_recruiter_review(df):
             candidate["internship_experience_months"],
             candidate["work_experience_months"],
             candidate["experience_months"],
+            candidate["internship_experience_is_minimum"],
+            candidate["work_experience_is_minimum"],
         ),
         axis=1,
     )
@@ -254,6 +267,8 @@ def render_recruiter_review(df):
         columns=[
             "internship_experience_months",
             "work_experience_months",
+            "internship_experience_is_minimum",
+            "work_experience_is_minimum",
         ],
         inplace=True,
     )
@@ -1321,6 +1336,8 @@ if uploaded_files:
         "experience_months",
         "internship_experience_months",
         "work_experience_months",
+        "internship_experience_is_minimum",
+        "work_experience_is_minimum",
     }
     for candidate in results:
         if experience_fields.issubset(candidate):
@@ -1548,6 +1565,8 @@ if uploaded_files:
                 "experience_months",
                 "internship_experience_months",
                 "work_experience_months",
+                "internship_experience_is_minimum",
+                "work_experience_is_minimum",
                 "category_matched_skills",
                 "category_missing_skills",
                 "category_skills",
@@ -1560,6 +1579,8 @@ if uploaded_files:
                 candidate["internship_experience_months"],
                 candidate["work_experience_months"],
                 candidate["experience_months"],
+                candidate["internship_experience_is_minimum"],
+                candidate["work_experience_is_minimum"],
             ),
             axis=1,
         )
@@ -1567,6 +1588,8 @@ if uploaded_files:
             columns=[
                 "internship_experience_months",
                 "work_experience_months",
+                "internship_experience_is_minimum",
+                "work_experience_is_minimum",
             ],
             inplace=True,
         )
@@ -1676,6 +1699,8 @@ if uploaded_files:
                 person["internship_experience_months"],
                 person["work_experience_months"],
                 person["experience_months"],
+                person["internship_experience_is_minimum"],
+                person["work_experience_is_minimum"],
             )
         )
 
