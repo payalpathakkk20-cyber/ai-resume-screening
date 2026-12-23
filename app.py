@@ -307,9 +307,9 @@ def render_recruiter_review(df):
         selection = st.session_state[
             "recruiter_review_table"
         ].selection
-        if selection.rows:
+        if selection.cells:
             st.session_state["recruiter_review_candidate"] = (
-                candidate_keys[selection.rows[0]]
+                candidate_keys[selection.cells[0][0]]
             )
 
     st.dataframe(
