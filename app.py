@@ -198,8 +198,8 @@ def render_recruiter_review(df):
         "after checking the original resume."
     )
     st.caption(
-        "Choose a candidate and decision below, then save to update "
-        "the table and CSV."
+        "Choose a candidate and decision below, or select a row in the "
+        "table, then save to update the table and CSV."
     )
 
     review_df = df[
@@ -303,6 +303,15 @@ def render_recruiter_review(df):
         lambda score: f"{score:.1f}%"
     )
 
+    def select_candidate_from_table():
+        selected_rows = st.session_state[
+            "recruiter_review_table"
+        ].selection.rows
+        if selected_rows:
+            st.session_state["recruiter_review_candidate"] = (
+                candidate_keys[selected_rows[0]]
+            )
+
     st.dataframe(
         style_blue_table(
             review_display.rename(
@@ -313,7 +322,10 @@ def render_recruiter_review(df):
             )
         ),
         width="stretch",
-        hide_index=True
+        hide_index=True,
+        on_select=select_candidate_from_table,
+        selection_mode="single-row",
+        key="recruiter_review_table"
     )
 
     csv = review_df.to_csv(
