@@ -1466,7 +1466,8 @@ if uploaded_files:
             f"Showing {len(filtered)} of {len(df)} resumes matching the "
             "role details and configured skills "
             "after additional filters. Scores are decision-support signals, "
-            "not hiring decisions."
+            "not hiring decisions. Select any cell in a row to view that "
+            "candidate's profile."
         )
 
         display = filtered[
@@ -1525,10 +1526,24 @@ if uploaded_files:
             inplace=True
         )
 
+        def select_profile_from_table():
+            selected_cells = st.session_state[
+                "candidate_screening_table"
+            ].selection.cells
+            if selected_cells:
+                selected_position = selected_cells[0][0]
+                if 0 <= selected_position < len(filtered):
+                    st.session_state["candidate_profile_file"] = (
+                        filtered["file_name"].iloc[selected_position]
+                    )
+
         st.dataframe(
             style_blue_table(display),
             width="stretch",
-            hide_index=True
+            hide_index=True,
+            on_select=select_profile_from_table,
+            selection_mode="single-cell",
+            key="candidate_screening_table"
         )
 
         # --------------------------------
