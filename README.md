@@ -44,6 +44,10 @@ After signing in, upload a few text-based PDF/DOCX resumes. Check each
 candidate's extracted fields and the raw extracted text before trusting the
 score.
 
+Candidate profiles also show project and internship sections found in each
+resume. Compare the extracted sections with the original resume, especially
+when an internship is listed under work experience.
+
 ## Important limitations
 - Name, phone, education and experience extraction use simple heuristics and can be wrong.
 - Scanned/image-only PDFs need OCR (e.g. Tesseract) which is not included in this starter.

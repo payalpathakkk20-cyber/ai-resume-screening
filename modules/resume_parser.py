@@ -282,6 +282,128 @@ def extract_education(text):
     return [term for term in terms if term.lower() in lower]
 
 
+_RESUME_SECTION_HEADINGS = {
+    "project": ("projects",),
+    "projects": ("projects",),
+    "project work": ("projects",),
+    "project experience": ("projects",),
+    "project details": ("projects",),
+    "academic project": ("projects",),
+    "academic projects": ("projects",),
+    "personal project": ("projects",),
+    "personal projects": ("projects",),
+    "professional project": ("projects",),
+    "professional projects": ("projects",),
+    "selected project": ("projects",),
+    "selected projects": ("projects",),
+    "key project": ("projects",),
+    "key projects": ("projects",),
+    "major project": ("projects",),
+    "major projects": ("projects",),
+    "internship": ("internships",),
+    "internships": ("internships",),
+    "internship experience": ("internships",),
+    "internship experiences": ("internships",),
+    "internship details": ("internships",),
+    "experience": ("experience",),
+    "work experience": ("experience",),
+    "professional experience": ("experience",),
+    "employment history": ("experience",),
+    "work history": ("experience",),
+    "career history": ("experience",),
+    "projects and internships": ("projects", "internships"),
+    "internships and projects": ("projects", "internships"),
+    "projects and internship": ("projects", "internships"),
+    "internship and projects": ("projects", "internships"),
+    "summary": (),
+    "professional summary": (),
+    "profile": (),
+    "career objective": (),
+    "objective": (),
+    "education": (),
+    "education details": (),
+    "academic background": (),
+    "technical skills": (),
+    "skills": (),
+    "key skills": (),
+    "certifications": (),
+    "certificates": (),
+    "achievements": (),
+    "awards": (),
+    "publications": (),
+    "volunteer experience": (),
+    "extracurricular activities": (),
+    "languages": (),
+    "personal details": (),
+    "declaration": (),
+    "references": (),
+    "contact": (),
+    "training": (),
+    "courses": (),
+    "interests": (),
+    "hobbies": (),
+    "additional information": (),
+    "extra curricular activities": (),
+}
+
+
+def extract_project_and_internship_sections(text):
+    sections = {
+        "projects": [],
+        "internships": [],
+        "experience_with_internship": [],
+    }
+    active_categories = None
+    active_lines = []
+
+    def normalize_heading(value):
+        heading = re.sub(r"^\s*\d+(?:\.\d+)*[.)]?\s*", "", value)
+        heading = re.sub(r"^\s*[-*#•▪]+\s*", "", heading)
+        heading = re.sub(r"[\s:|–—-]+$", "", heading).strip()
+        return re.sub(r"\s+", " ", heading).casefold().replace("&", "and")
+
+    def save_active_section():
+        if active_categories is None:
+            return
+
+        content = "\n".join(active_lines).strip()
+        if not content:
+            return
+
+        for category in ("projects", "internships"):
+            if category in active_categories and content not in sections[category]:
+                sections[category].append(content)
+
+        if (
+            "experience" in active_categories
+            and re.search(r"\bintern(?:ships?|s|ed|ing)?\b", content, re.IGNORECASE)
+            and content not in sections["experience_with_internship"]
+        ):
+            sections["experience_with_internship"].append(content)
+
+    for line in text.splitlines():
+        heading = normalize_heading(line)
+        inline_content = ""
+        for delimiter in (":", "|"):
+            if delimiter in line:
+                possible_heading, _, possible_content = line.partition(delimiter)
+                possible_heading = normalize_heading(possible_heading)
+                if possible_heading in _RESUME_SECTION_HEADINGS:
+                    heading = possible_heading
+                    inline_content = possible_content.strip()
+                    break
+
+        if heading in _RESUME_SECTION_HEADINGS:
+            save_active_section()
+            active_categories = _RESUME_SECTION_HEADINGS[heading]
+            active_lines = [inline_content] if inline_content else []
+        elif active_categories is not None:
+            active_lines.append(line.rstrip())
+
+    save_active_section()
+    return sections
+
+
 def extract_academic_scores(text):
     scores = []
     seen = set()
